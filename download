@@ -1,0 +1,1926 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Plus, Trash2, TrendingUp, TrendingDown, Target, Lightbulb, PiggyBank, X,
+  AlertCircle, Check, CalendarDays, ArrowUpRight, ArrowDownRight, Settings, Search, ChevronRight,
+  WifiOff, Mic, Camera, Loader2, Sparkles, ChevronDown, ChevronUp, Tag, Bell, ShoppingBag, Compass, ArrowUp, ArrowDown,
+} from 'lucide-react';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line } from 'recharts';
+
+const FONT_IMPORT = `@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap');`;
+
+const COLORS = {
+  paper: '#FBF7EF',
+  paperDark: '#F1EADA',
+  ink: '#20291F',
+  inkSoft: '#5B6459',
+  primary: '#1B4332',
+  primaryLight: '#2D6A4F',
+  gold: '#B8912A',
+  coral: '#C2452D',
+  sage: '#4C8062',
+  border: '#E2D7C0',
+};
+
+const CATEGORY_COLOR_PALETTE = ['#C2452D', '#B8912A', '#5B6459', '#7D5BA6', '#2D6A4F', '#3A6EA5', '#C77B9A', '#0E7C7B', '#2E5C8A', '#8B4A4A', '#8B8378', '#4C8062'];
+function nextColor(existingCount) { return CATEGORY_COLOR_PALETTE[existingCount % CATEGORY_COLOR_PALETTE.length]; }
+
+function slugify(s) {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'cat';
+}
+
+const DEFAULT_CATEGORIES = [
+  { id: 'casa', name: 'Casa', color: '#5B6459', subcategories: [
+    { id: 'renda', name: 'Renda' }, { id: 'agua', name: 'Água' }, { id: 'luz', name: 'Luz' },
+    { id: 'gas', name: 'Gás' }, { id: 'internet', name: 'Internet' }, { id: 'condominio', name: 'Condomínio' },
+  ] },
+  { id: 'transportes', name: 'Transportes', color: '#B8912A', subcategories: [
+    { id: 'combustivel', name: 'Combustível' }, { id: 'portagens', name: 'Portagens' }, { id: 'estacionamento', name: 'Estacionamento' },
+    { id: 'oficina', name: 'Oficina' }, { id: 'seguro_auto', name: 'Seguro automóvel' }, { id: 'iuc', name: 'IUC' },
+  ] },
+  { id: 'alimentacao', name: 'Alimentação', color: '#C2452D', subcategories: [
+    { id: 'supermercado', name: 'Supermercado' }, { id: 'restaurantes', name: 'Restaurantes' }, { id: 'cafe', name: 'Café' },
+  ] },
+  { id: 'saude', name: 'Saúde', color: '#2D6A4F', subcategories: [
+    { id: 'farmacia', name: 'Farmácia' }, { id: 'medico', name: 'Médico' }, { id: 'dentista', name: 'Dentista' },
+  ] },
+  { id: 'cuidados_pessoais', name: 'Cuidados pessoais', color: '#C77B9A', subcategories: [
+    { id: 'barbeiro', name: 'Barbeiro' }, { id: 'cabeleireiro', name: 'Cabeleireiro' }, { id: 'unhas', name: 'Unhas' }, { id: 'cosmetica', name: 'Cosmética' },
+  ] },
+  { id: 'vicios', name: 'Vícios', color: '#8B4A4A', subcategories: [
+    { id: 'tabaco', name: 'Tabaco' },
+  ] },
+  { id: 'familia', name: 'Família', color: '#7D5BA6', subcategories: [
+    { id: 'criancas', name: 'Crianças' }, { id: 'animais', name: 'Animais' },
+  ] },
+  { id: 'lazer', name: 'Lazer', color: '#3A6EA5', subcategories: [
+    { id: 'cinema', name: 'Cinema' }, { id: 'ferias', name: 'Férias' }, { id: 'jogos', name: 'Jogos' }, { id: 'streaming', name: 'Streaming' },
+  ] },
+  { id: 'compras', name: 'Compras', color: '#0E7C7B', subcategories: [
+    { id: 'roupa', name: 'Roupa' }, { id: 'tecnologia', name: 'Tecnologia' }, { id: 'compras_casa', name: 'Casa' },
+  ] },
+  { id: 'financeiro', name: 'Financeiro', color: '#2E5C8A', subcategories: [
+    { id: 'investimentos_cat', name: 'Investimentos' }, { id: 'poupanca', name: 'Poupança' },
+  ] },
+  { id: 'outros', name: 'Outros', color: '#8B8378', subcategories: [] },
+];
+
+const DEFAULT_INCOME_CATEGORIES = ['Salário', 'Freelance', 'Investimentos', 'Outros'];
+
+const DEFAULT_FIXED_TEMPLATES = [
+  { id: 'fx-carro', name: 'Crédito do carro', categoryId: 'transportes', subcategoryId: null },
+  { id: 'fx-luz', name: 'Luz', categoryId: 'casa', subcategoryId: 'luz' },
+  { id: 'fx-agua', name: 'Água', categoryId: 'casa', subcategoryId: 'agua' },
+  { id: 'fx-internet', name: 'Internet', categoryId: 'casa', subcategoryId: 'internet' },
+  { id: 'fx-alimentacao', name: 'Alimentação', categoryId: 'alimentacao', subcategoryId: 'supermercado' },
+  { id: 'fx-outros', name: 'Outros', categoryId: 'outros', subcategoryId: null },
+];
+
+// Local, rule-based merchant → category/subcategory matching (no AI, no network).
+const DEFAULT_MERCHANT_MAP = {
+  'continente': { categoryId: 'alimentacao', subcategoryId: 'supermercado' },
+  'mercadona': { categoryId: 'alimentacao', subcategoryId: 'supermercado' },
+  'pingo doce': { categoryId: 'alimentacao', subcategoryId: 'supermercado' },
+  'lidl': { categoryId: 'alimentacao', subcategoryId: 'supermercado' },
+  'auchan': { categoryId: 'alimentacao', subcategoryId: 'supermercado' },
+  'minipreço': { categoryId: 'alimentacao', subcategoryId: 'supermercado' },
+  'minipreco': { categoryId: 'alimentacao', subcategoryId: 'supermercado' },
+  'galp': { categoryId: 'transportes', subcategoryId: 'combustivel' },
+  'bp': { categoryId: 'transportes', subcategoryId: 'combustivel' },
+  'repsol': { categoryId: 'transportes', subcategoryId: 'combustivel' },
+  'prio': { categoryId: 'transportes', subcategoryId: 'combustivel' },
+  'cepsa': { categoryId: 'transportes', subcategoryId: 'combustivel' },
+  'mcdonald': { categoryId: 'alimentacao', subcategoryId: 'restaurantes' },
+  'burger king': { categoryId: 'alimentacao', subcategoryId: 'restaurantes' },
+  'kfc': { categoryId: 'alimentacao', subcategoryId: 'restaurantes' },
+  'netflix': { categoryId: 'lazer', subcategoryId: 'streaming' },
+  'spotify': { categoryId: 'lazer', subcategoryId: 'streaming' },
+  'hbo': { categoryId: 'lazer', subcategoryId: 'streaming' },
+  'disney': { categoryId: 'lazer', subcategoryId: 'streaming' },
+  'edp': { categoryId: 'casa', subcategoryId: 'luz' },
+  'epal': { categoryId: 'casa', subcategoryId: 'agua' },
+  'meo': { categoryId: 'casa', subcategoryId: 'internet' },
+  'nos': { categoryId: 'casa', subcategoryId: 'internet' },
+  'vodafone': { categoryId: 'casa', subcategoryId: 'internet' },
+  'amazon': { categoryId: 'compras', subcategoryId: null },
+};
+
+// Maps category names from the previous (pre-subcategory) version of the app to the new category ids,
+// so nothing gets lost if there's data stored under the old shape.
+const LEGACY_CATEGORY_NAME_TO_ID = {
+  'Alimentação': 'alimentacao', 'Transporte': 'transportes', 'Casa': 'casa', 'Lazer': 'lazer',
+  'Saúde': 'saude', 'Educação': 'outros', 'Compras': 'compras', 'Subscrições': 'lazer',
+  'Investimentos': 'financeiro', 'Outros': 'outros',
+};
+
+const TIPS_BY_CATEGORY = {
+  casa: 'Rever contratos de eletricidade, água, internet e condomínio uma vez por ano costuma revelar poupanças fáceis.',
+  transportes: 'Combinar viagens, verificar o preço dos combustíveis antes de abastecer e rever o seguro automóvel todos os anos ajuda a aliviar esta categoria.',
+  alimentacao: 'Planear as refeições da semana e fazer uma lista de compras reduz o desperdício e as compras por impulso.',
+  saude: 'Comparar preços em farmácias e verificar o que o seguro de saúde já cobre pode reduzir esta despesa.',
+  cuidados_pessoais: 'Espaçar visitas a cabeleireiro/barbeiro ou combinar serviços costuma reduzir o gasto sem abdicar do cuidado pessoal.',
+  vicios: 'Reduzir gradualmente costuma ter mais sucesso do que cortar de repente — e o impacto financeiro é imediato.',
+  familia: 'Planear compras para crianças e animais com antecedência (evitar última hora) costuma sair mais barato.',
+  lazer: 'Definir um valor fixo mensal só para lazer ajuda a aproveitar sem culpa, sem descarrilar o orçamento.',
+  compras: 'Esperar 24 horas antes de compras não essenciais ajuda a filtrar impulsos.',
+  financeiro: 'Investir com regularidade, mesmo em valores pequenos, costuma valer mais do que esperar pelo "momento certo".',
+  outros: 'Categorizar melhor os gastos "outros" ajuda a perceber para onde o dinheiro está mesmo a ir.',
+};
+
+const currency = (v) => new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(v || 0);
+
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function hexToRgba(hex, alpha) {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.substring(0, 2), 16);
+  const g = parseInt(h.substring(2, 4), 16);
+  const b = parseInt(h.substring(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function findCategory(categories, categoryId) { return categories.find(c => c.id === categoryId) || null; }
+function findSubcategory(categories, categoryId, subcategoryId) {
+  const cat = findCategory(categories, categoryId);
+  if (!cat || !subcategoryId) return null;
+  return (cat.subcategories || []).find(s => s.id === subcategoryId) || null;
+}
+function categoryColor(categories, categoryId) {
+  const cat = findCategory(categories, categoryId);
+  return cat ? cat.color : '#8B8378';
+}
+
+// Groups a list of expense transactions by category/subcategory, used for
+// month-over-month comparisons, alerts, and the weekly/monthly advisor.
+function summarizeByKey(txList, categories) {
+  const map = {};
+  txList.filter(t => t.type === 'expense').forEach(t => {
+    const key = `${t.categoryId}::${t.subcategoryId || 'none'}`;
+    if (!map[key]) {
+      const cat = findCategory(categories, t.categoryId);
+      const sub = findSubcategory(categories, t.categoryId, t.subcategoryId);
+      map[key] = { key, categoryId: t.categoryId, subcategoryId: t.subcategoryId || null, label: sub ? sub.name : (cat ? cat.name : 'Outros'), color: cat ? cat.color : '#8B8378', value: 0 };
+    }
+    map[key].value += t.amount;
+  });
+  return map;
+}
+
+// Compares two periods (e.g. this month vs last month) key by key, returning
+// entries that appear in either period with their % and € change.
+function compareSummaries(currentMap, previousMap) {
+  const keys = new Set([...Object.keys(currentMap), ...Object.keys(previousMap)]);
+  const rows = [];
+  keys.forEach(key => {
+    const cur = currentMap[key] || { ...previousMap[key], value: 0 };
+    const prev = previousMap[key] || { ...currentMap[key], value: 0 };
+    const diffEuro = cur.value - prev.value;
+    const diffPct = prev.value > 0 ? (diffEuro / prev.value) * 100 : (cur.value > 0 ? 100 : 0);
+    rows.push({ key, label: cur.label, color: cur.color, categoryId: cur.categoryId, current: cur.value, previous: prev.value, diffEuro, diffPct });
+  });
+  return rows.sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct));
+}
+
+function normalizeTransaction(t) {
+  if (t.categoryId) return { establishment: '', note: '', ...t };
+  const categoryId = LEGACY_CATEGORY_NAME_TO_ID[t.category] || 'outros';
+  return { id: t.id, type: t.type, amount: t.amount, categoryId, subcategoryId: null, establishment: '', date: t.date, note: t.note || '' };
+}
+function normalizeFixedTemplate(t) {
+  if (t.categoryId) return t;
+  const categoryId = LEGACY_CATEGORY_NAME_TO_ID[t.category] || 'outros';
+  return { id: t.id, name: t.name, categoryId, subcategoryId: null };
+}
+function normalizeMerchantMemory(mm) {
+  const next = {};
+  Object.entries(mm || {}).forEach(([key, value]) => {
+    if (value && typeof value === 'object' && value.categoryId) { next[key] = value; return; }
+    const categoryId = LEGACY_CATEGORY_NAME_TO_ID[value] || 'outros';
+    next[key] = { categoryId, subcategoryId: null };
+  });
+  return next;
+}
+
+// ---------------------------------------------------------------------------
+// Local data layer — 100% on-device, zero network calls for storage.
+// Organised like a small versioned database: each "table" lives under its
+// own namespaced key, plus a "meta" record tracking a schema version so
+// future features can migrate stored data safely without losing anything.
+// ---------------------------------------------------------------------------
+const DB_NAMESPACE = 'cofrediario';
+const SCHEMA_VERSION = 2;
+
+const LocalDB = {
+  key(table) { return `${DB_NAMESPACE}:${table}`; },
+  async getTable(table, fallback) {
+    try {
+      const res = await window.storage.get(this.key(table), false);
+      return res ? JSON.parse(res.value) : fallback;
+    } catch (e) { return fallback; }
+  },
+  async setTable(table, value) {
+    try { await window.storage.set(this.key(table), JSON.stringify(value), false); return true; }
+    catch (e) { return false; }
+  },
+  async ensureSchema() {
+    const meta = await this.getTable('meta', null);
+    if (!meta) { await this.setTable('meta', { schemaVersion: SCHEMA_VERSION, createdAt: new Date().toISOString() }); return; }
+    if (meta.schemaVersion < SCHEMA_VERSION) { await this.setTable('meta', { ...meta, schemaVersion: SCHEMA_VERSION }); }
+  },
+};
+
+// ---------------------------------------------------------------------------
+// AI is used ONLY to interpret a single voice utterance or receipt photo into
+// structured fields. It never receives stored transaction history, and
+// nothing it returns is saved anywhere except locally on this device.
+// ---------------------------------------------------------------------------
+async function askClaude(messages, systemPrompt) {
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 600, system: systemPrompt, messages }),
+  });
+  const data = await response.json();
+  if (!data || !data.content) throw new Error('Resposta inválida da IA');
+  return data.content.map(c => c.text || '').join('\n');
+}
+
+function parseJsonSafe(text) {
+  if (!text) return null;
+  const clean = text.replace(/```json/gi, '').replace(/```/g, '').trim();
+  try { return JSON.parse(clean); } catch (e) { return null; }
+}
+
+function buildCategoryListText(categories) {
+  return categories.map(c => `${c.name}${c.subcategories && c.subcategories.length ? ' (' + c.subcategories.map(s => s.name).join(', ') + ')' : ''}`).join('; ');
+}
+
+function extractionSystemPrompt(categories, incomeCategories) {
+  return `Extrais despesas ou ganhos financeiros de frases em português europeu ditadas por um utilizador. Respondes APENAS com um objeto JSON válido, sem texto adicional, sem markdown, exatamente neste formato:
+{"type":"expense","amount":0,"categoryName":"Outros","subcategoryName":null,"description":"","date":"${todayISO()}","establishment":null}
+
+"type" é "expense" para gastos ou "income" para ganhos/recebimentos.
+Categorias e subcategorias válidas para despesas (escolhe o nome exato de uma delas): ${buildCategoryListText(categories)}.
+Categorias válidas para ganhos: ${incomeCategories.join(', ')}.
+"establishment" é o nome do estabelecimento mencionado, ou null.
+Hoje é ${todayISO()}. Se disserem "ontem", usa o dia anterior. Sem data explícita, usa hoje.
+Se não identificares um valor monetário claro, define "amount" como 0.`;
+}
+
+function receiptSystemPrompt(categories) {
+  return `Analisas a fotografia de um recibo/talão e extrais os dados. Respondes APENAS com um objeto JSON válido, sem texto adicional, sem markdown, exatamente neste formato:
+{"amount":0,"date":"${todayISO()}","establishment":null,"categoryName":"Outros","subcategoryName":null}
+
+"amount" é o valor TOTAL pago. "establishment" é o nome da loja impressa no recibo.
+"date" no formato YYYY-MM-DD; se não conseguires ler, usa ${todayISO()}.
+Sugere a categoria/subcategoria mais provável a partir destas opções: ${buildCategoryListText(categories)}.`;
+}
+
+function resolveCategoryByName(categories, categoryName, subcategoryName) {
+  if (!categoryName) return { categoryId: 'outros', subcategoryId: null };
+  const cat = categories.find(c => c.name.toLowerCase() === String(categoryName).toLowerCase());
+  if (!cat) return { categoryId: 'outros', subcategoryId: null };
+  let subcategoryId = null;
+  if (subcategoryName) {
+    const sub = (cat.subcategories || []).find(s => s.name.toLowerCase() === String(subcategoryName).toLowerCase());
+    if (sub) subcategoryId = sub.id;
+  }
+  return { categoryId: cat.id, subcategoryId };
+}
+
+const monthNames = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const weekdayLabels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+export default function App() {
+  const [transactions, setTransactions] = useState([]);
+  const [settings, setSettings] = useState({ monthlyBudget: 600, monthlyIncome: 1200, savingsGoal: 200 });
+  const [fixedTemplates, setFixedTemplates] = useState([]);
+  const [merchantMemory, setMerchantMemory] = useState({});
+  const [goals, setGoals] = useState({ activeGoal: 'savings', emergencyTarget: 2000, emergencyCurrent: 0, etfTarget: 5000 });
+  const [categories, setCategories] = useState([]);
+  const [incomeCategories, setIncomeCategories] = useState([]);
+  const [tab, setTab] = useState('painel');
+  const [showSettings, setShowSettings] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+
+  const [newFixedName, setNewFixedName] = useState('');
+  const [newFixedCategoryId, setNewFixedCategoryId] = useState('casa');
+  const [newFixedSubcategoryId, setNewFixedSubcategoryId] = useState('');
+  const [fixedInputs, setFixedInputs] = useState({});
+
+  const [movSearch, setMovSearch] = useState('');
+  const [movTypeFilter, setMovTypeFilter] = useState('all');
+  const [movCategoryFilter, setMovCategoryFilter] = useState('all');
+
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [addForm, setAddForm] = useState({ type: 'expense', amount: '', categoryId: 'casa', subcategoryId: '', establishment: '', date: todayISO(), note: '' });
+
+  const [expandedCategory, setExpandedCategory] = useState(null);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newSubcategoryDrafts, setNewSubcategoryDrafts] = useState({});
+
+  // AI capture (voice / photo)
+  const [activeCapture, setActiveCapture] = useState(null); // 'voice' | 'photo' | null
+  const [isListening, setIsListening] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [pendingEntry, setPendingEntry] = useState(null);
+  const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    (async () => {
+      await LocalDB.ensureSchema();
+      const [tx, fixed, merch, sett, gls, cats, incCats] = await Promise.all([
+        LocalDB.getTable('transactions', []),
+        LocalDB.getTable('fixed_templates', null),
+        LocalDB.getTable('merchant_memory', {}),
+        LocalDB.getTable('settings', null),
+        LocalDB.getTable('goals', null),
+        LocalDB.getTable('categories', null),
+        LocalDB.getTable('income_categories', null),
+      ]);
+      setTransactions(tx.map(normalizeTransaction));
+      if (fixed) { setFixedTemplates(fixed.map(normalizeFixedTemplate)); } else { setFixedTemplates(DEFAULT_FIXED_TEMPLATES); LocalDB.setTable('fixed_templates', DEFAULT_FIXED_TEMPLATES); }
+      setMerchantMemory(normalizeMerchantMemory(merch));
+      if (sett) setSettings(sett); else LocalDB.setTable('settings', settings);
+      if (gls) setGoals(gls); else LocalDB.setTable('goals', goals);
+      if (cats) setCategories(cats); else { setCategories(DEFAULT_CATEGORIES); LocalDB.setTable('categories', DEFAULT_CATEGORIES); }
+      if (incCats) setIncomeCategories(incCats); else { setIncomeCategories(DEFAULT_INCOME_CATEGORIES); LocalDB.setTable('income_categories', DEFAULT_INCOME_CATEGORIES); }
+      setLoaded(true);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function flagSaveError() { setSaveError('Não foi possível guardar no armazenamento local do dispositivo. Tenta novamente.'); }
+
+  const [backupMessage, setBackupMessage] = useState(null);
+  const backupFileInputRef = useRef(null);
+
+  function exportBackup() {
+    const payload = {
+      app: 'cofre-diario',
+      exportedAt: new Date().toISOString(),
+      transactions, settings, fixedTemplates, merchantMemory, goals, categories, incomeCategories,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cofre-diario-backup-${todayISO()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importBackupFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      if (!data || data.app !== 'cofre-diario') { setBackupMessage({ type: 'error', text: 'Este ficheiro não parece ser uma cópia de segurança válida do Cofre Diário.' }); return; }
+
+      const nextTransactions = Array.isArray(data.transactions) ? data.transactions : [];
+      const nextSettings = data.settings || settings;
+      const nextFixed = Array.isArray(data.fixedTemplates) ? data.fixedTemplates.map(normalizeFixedTemplate) : [];
+      const nextMerchant = data.merchantMemory && typeof data.merchantMemory === 'object' ? data.merchantMemory : {};
+      const nextGoals = data.goals || goals;
+      const nextCategories = Array.isArray(data.categories) ? data.categories : categories;
+      const nextIncomeCategories = Array.isArray(data.incomeCategories) ? data.incomeCategories : incomeCategories;
+
+      await Promise.all([
+        LocalDB.setTable('transactions', nextTransactions),
+        LocalDB.setTable('settings', nextSettings),
+        LocalDB.setTable('fixed_templates', nextFixed),
+        LocalDB.setTable('merchant_memory', nextMerchant),
+        LocalDB.setTable('goals', nextGoals),
+        LocalDB.setTable('categories', nextCategories),
+        LocalDB.setTable('income_categories', nextIncomeCategories),
+      ]);
+
+      setTransactions(nextTransactions);
+      setSettings(nextSettings);
+      setFixedTemplates(nextFixed);
+      setMerchantMemory(nextMerchant);
+      setGoals(nextGoals);
+      setCategories(nextCategories);
+      setIncomeCategories(nextIncomeCategories);
+
+      setBackupMessage({ type: 'success', text: 'Cópia de segurança restaurada com sucesso.' });
+    } catch (e) {
+      setBackupMessage({ type: 'error', text: 'Não foi possível ler este ficheiro. Confirma que é uma cópia de segurança exportada por esta app.' });
+    }
+  }
+
+  async function persistTransactions(next) {
+    const ok = await LocalDB.setTable('transactions', next);
+    if (!ok) flagSaveError();
+  }
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const dayOfMonth = now.getDate();
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Bom dia!' : hour < 19 ? 'Boa tarde!' : 'Boa noite!';
+
+  const prevDateRef = new Date(year, month - 1, 1);
+  const prevMonthKey = `${prevDateRef.getFullYear()}-${String(prevDateRef.getMonth() + 1).padStart(2, '0')}`;
+
+  const monthTx = useMemo(() => transactions.filter(t => t.date.startsWith(monthKey)), [transactions, monthKey]);
+  const totalExpenses = useMemo(() => monthTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0), [monthTx]);
+  const totalIncome = useMemo(() => monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0), [monthTx]);
+  const netSavings = totalIncome - totalExpenses;
+
+  const dailyTarget = settings.monthlyBudget / daysInMonth;
+  const idealSoFar = dailyTarget * dayOfMonth;
+  const onTrack = totalExpenses <= idealSoFar;
+  const savingsGoalPct = settings.savingsGoal > 0 ? Math.min(100, Math.max(0, (netSavings / settings.savingsGoal) * 100)) : 0;
+
+  const remainingDays = Math.max(1, daysInMonth - dayOfMonth + 1);
+  const remainingBudget = Math.max(0, settings.monthlyBudget - totalExpenses);
+  const availableToday = remainingBudget / remainingDays;
+  const avgDailySpend = dayOfMonth > 0 ? totalExpenses / dayOfMonth : 0;
+  const avgWeeklySpend = avgDailySpend * 7;
+  const projectedMonthTotal = avgDailySpend * daysInMonth;
+
+  const prevMonthSameDayExpenses = useMemo(() => {
+    return transactions.filter(t => t.type === 'expense' && t.date.startsWith(prevMonthKey) && parseInt(t.date.slice(8, 10), 10) <= dayOfMonth).reduce((s, t) => s + t.amount, 0);
+  }, [transactions, prevMonthKey, dayOfMonth]);
+  const comparisonDiff = totalExpenses - prevMonthSameDayExpenses;
+
+  const last6Months = useMemo(() => {
+    const arr = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(year, month - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const inc = transactions.filter(t => t.type === 'income' && t.date.startsWith(key)).reduce((s, t) => s + t.amount, 0);
+      const exp = transactions.filter(t => t.type === 'expense' && t.date.startsWith(key)).reduce((s, t) => s + t.amount, 0);
+      arr.push({ mes: d.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', ''), poupanca: inc - exp });
+    }
+    return arr;
+  }, [transactions, year, month]);
+
+  const patrimonyEvolution = useMemo(() => {
+    const sorted = [...transactions].sort((a, b) => a.date.localeCompare(b.date));
+    const arr = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(year, month - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const endOfMonth = `${key}-31`;
+      const upToHere = sorted.filter(t => t.date <= endOfMonth);
+      const inc = upToHere.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+      const expNonInvest = upToHere.filter(t => t.type === 'expense' && t.categoryId !== 'financeiro').reduce((s, t) => s + t.amount, 0);
+      arr.push({ mes: d.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', ''), patrimonio: inc - expNonInvest });
+    }
+    return arr;
+  }, [transactions, year, month]);
+
+  const dailyTotals = useMemo(() => {
+    const map = {};
+    monthTx.filter(t => t.type === 'expense').forEach(t => {
+      const d = new Date(t.date + 'T00:00:00').getDate();
+      map[d] = (map[d] || 0) + t.amount;
+    });
+    return map;
+  }, [monthTx]);
+
+  const categoryTotals = useMemo(() => {
+    const map = {};
+    monthTx.filter(t => t.type === 'expense').forEach(t => { map[t.categoryId] = (map[t.categoryId] || 0) + t.amount; });
+    return Object.entries(map)
+      .map(([categoryId, value]) => { const cat = findCategory(categories, categoryId); return { categoryId, name: cat ? cat.name : 'Outros', value, color: cat ? cat.color : '#8B8378' }; })
+      .sort((a, b) => b.value - a.value);
+  }, [monthTx, categories]);
+
+  const subcategoryTotals = useMemo(() => {
+    const map = {};
+    monthTx.filter(t => t.type === 'expense').forEach(t => {
+      const key = `${t.categoryId}::${t.subcategoryId || 'none'}`;
+      if (!map[key]) {
+        const cat = findCategory(categories, t.categoryId);
+        const sub = findSubcategory(categories, t.categoryId, t.subcategoryId);
+        map[key] = { label: sub ? sub.name : (cat ? cat.name : 'Outros'), color: cat ? cat.color : '#8B8378', value: 0 };
+      }
+      map[key].value += t.amount;
+    });
+    return Object.values(map).sort((a, b) => b.value - a.value);
+  }, [monthTx, categories]);
+
+  const topCategory = categoryTotals[0];
+
+  // ---------- "Comparação comigo próprio" (this month vs previous month, per category/subcategory) ----------
+  const prevMonthTx = useMemo(() => transactions.filter(t => t.date.startsWith(prevMonthKey)), [transactions, prevMonthKey]);
+  const monthComparison = useMemo(() => {
+    const curMap = summarizeByKey(monthTx, categories);
+    const prevMap = summarizeByKey(prevMonthTx, categories);
+    return compareSummaries(curMap, prevMap).filter(r => r.current > 0 || r.previous > 0);
+  }, [monthTx, prevMonthTx, categories]);
+
+  const savingsChangePct = useMemo(() => {
+    const prevInc = prevMonthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const prevExp = prevMonthTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const prevNet = prevInc - prevExp;
+    if (prevNet === 0) return null;
+    return ((netSavings - prevNet) / Math.abs(prevNet)) * 100;
+  }, [prevMonthTx, netSavings]);
+
+  // Last 3 months totals per category, to detect consecutive-increase trends
+  const last3MonthsByCategory = useMemo(() => {
+    const monthsBack = [2, 1, 0].map(i => {
+      const d = new Date(year, month - i, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    });
+    const perCategory = {};
+    categories.forEach(cat => {
+      perCategory[cat.id] = monthsBack.map(key => transactions.filter(t => t.type === 'expense' && t.categoryId === cat.id && t.date.startsWith(key)).reduce((s, t) => s + t.amount, 0));
+    });
+    return perCategory;
+  }, [transactions, categories, year, month]);
+
+  const smartAlerts = useMemo(() => {
+    const alerts = [];
+    // Category budget overspend
+    categories.forEach(cat => {
+      if (cat.budget && cat.budget > 0) {
+        const spent = categoryTotals.find(c => c.categoryId === cat.id)?.value || 0;
+        if (spent > cat.budget) {
+          alerts.push({ type: 'budget', tone: 'bad', text: `Este mês já ultrapassaste o orçamento definido para ${cat.name} (gastaste ${currency(spent)}, limite ${currency(cat.budget)}).` });
+        }
+      }
+    });
+    // Big month-over-month moves (only when previous month had meaningful spending)
+    monthComparison.forEach(row => {
+      if (row.previous < 5) return; // ignore tiny/noisy bases
+      if (row.diffPct >= 15) {
+        alerts.push({ type: 'increase', tone: 'bad', text: `Este mês gastaste mais ${currency(Math.abs(row.diffEuro))} em ${row.label} do que no mês passado (+${Math.round(row.diffPct)}%).` });
+      } else if (row.diffPct <= -15) {
+        alerts.push({ type: 'decrease', tone: 'good', text: `Reduziste os gastos em ${row.label} em ${Math.round(Math.abs(row.diffPct))}%. Excelente evolução!` });
+      }
+    });
+    // Three consecutive months increasing
+    categories.forEach(cat => {
+      const vals = last3MonthsByCategory[cat.id] || [];
+      if (vals.length === 3 && vals[0] > 0 && vals[0] < vals[1] && vals[1] < vals[2]) {
+        alerts.push({ type: 'trend', tone: 'warn', text: `Há três meses consecutivos que os gastos em ${cat.name} estão a aumentar.` });
+      }
+    });
+    return alerts.slice(0, 6);
+  }, [categories, categoryTotals, monthComparison, last3MonthsByCategory]);
+
+  // ---------- "Evolução das despesas por categoria" (top categories, last 6 months) ----------
+  const topCategoryIdsForTrend = categoryTotals.slice(0, 4).map(c => c.categoryId);
+  const categoryEvolution = useMemo(() => {
+    const arr = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(year, month - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const entry = { mes: d.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', '') };
+      topCategoryIdsForTrend.forEach(catId => {
+        entry[catId] = transactions.filter(t => t.type === 'expense' && t.categoryId === catId && t.date.startsWith(key)).reduce((s, t) => s + t.amount, 0);
+      });
+      arr.push(entry);
+    }
+    return arr;
+  }, [transactions, year, month, topCategoryIdsForTrend.join(',')]);
+
+  // ---------- "Evolução das despesas fixas" (last 6 months) ----------
+  const fixedExpensesEvolution = useMemo(() => {
+    const arr = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(year, month - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const total = transactions.filter(t => t.type === 'expense' && t.id.startsWith('fixed-') && t.date.startsWith(key)).reduce((s, t) => s + t.amount, 0);
+      arr.push({ mes: d.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', ''), fixas: total });
+    }
+    return arr;
+  }, [transactions, year, month]);
+
+  const biggestExpense = useMemo(() => {
+    const expenses = monthTx.filter(t => t.type === 'expense');
+    if (expenses.length === 0) return null;
+    return expenses.reduce((max, t) => (t.amount > max.amount ? t : max), expenses[0]);
+  }, [monthTx]);
+
+  // ---------- "As 5 maiores despesas" (top individual movements this month) ----------
+  const topExpenses = useMemo(() => {
+    return monthTx.filter(t => t.type === 'expense').slice().sort((a, b) => b.amount - a.amount).slice(0, 5);
+  }, [monthTx]);
+
+  // ---------- "O que mudou este mês?" (biggest euro swings vs previous month) ----------
+  const hasPrevMonthData = prevMonthTx.some(t => t.type === 'expense');
+  const topChanges = useMemo(() => {
+    return monthComparison
+      .filter(r => Math.abs(r.diffEuro) >= 1)
+      .sort((a, b) => Math.abs(b.diffEuro) - Math.abs(a.diffEuro))
+      .slice(0, 5);
+  }, [monthComparison]);
+
+  const investedThisMonth = useMemo(() => monthTx.filter(t => t.type === 'expense' && t.categoryId === 'financeiro').reduce((s, t) => s + t.amount, 0), [monthTx]);
+  const investedAllTime = useMemo(() => transactions.filter(t => t.type === 'expense' && t.categoryId === 'financeiro').reduce((s, t) => s + t.amount, 0), [transactions]);
+
+  function fixedTxId(templateId) { return `fixed-${templateId}-${monthKey}`; }
+
+  const fixedEntriesThisMonth = useMemo(() => {
+    const map = {};
+    fixedTemplates.forEach(tpl => { const tx = transactions.find(t => t.id === fixedTxId(tpl.id)); if (tx) map[tpl.id] = tx.amount; });
+    return map;
+  }, [transactions, fixedTemplates, monthKey]);
+
+  const pendingFixedTemplates = fixedTemplates.filter(tpl => fixedEntriesThisMonth[tpl.id] == null);
+
+  async function saveFixedAmount(templateId, rawValue) {
+    const tpl = fixedTemplates.find(t => t.id === templateId);
+    if (!tpl) return;
+    const amount = parseFloat(String(rawValue).replace(',', '.'));
+    const id = fixedTxId(templateId);
+    let next;
+    if (!amount || amount <= 0) {
+      next = transactions.filter(t => t.id !== id);
+    } else {
+      const tx = { id, type: 'expense', amount, categoryId: tpl.categoryId, subcategoryId: tpl.subcategoryId, establishment: '', date: todayISO(), note: `Despesa fixa: ${tpl.name}` };
+      next = [tx, ...transactions.filter(t => t.id !== id)];
+    }
+    setTransactions(next);
+    await persistTransactions(next);
+  }
+
+  async function addFixedTemplate() {
+    const name = newFixedName.trim();
+    if (!name) return;
+    const tpl = { id: uid(), name, categoryId: newFixedCategoryId, subcategoryId: newFixedSubcategoryId || null };
+    const next = [...fixedTemplates, tpl];
+    setFixedTemplates(next);
+    setNewFixedName('');
+    setNewFixedSubcategoryId('');
+    const ok = await LocalDB.setTable('fixed_templates', next);
+    if (!ok) flagSaveError();
+  }
+
+  async function removeFixedTemplate(id) {
+    const nextTemplates = fixedTemplates.filter(t => t.id !== id);
+    const nextTx = transactions.filter(t => t.id !== fixedTxId(id));
+    setFixedTemplates(nextTemplates);
+    setTransactions(nextTx);
+    const ok1 = await LocalDB.setTable('fixed_templates', nextTemplates);
+    const ok2 = await LocalDB.setTable('transactions', nextTx);
+    if (!ok1 || !ok2) flagSaveError();
+  }
+
+  async function removeTransaction(id) {
+    const next = transactions.filter(t => t.id !== id);
+    setTransactions(next);
+    await persistTransactions(next);
+  }
+
+  function matchDefaultCategory(establishment) {
+    if (!establishment) return null;
+    const name = establishment.toLowerCase();
+    for (const key of Object.keys(DEFAULT_MERCHANT_MAP)) { if (name.includes(key)) return DEFAULT_MERCHANT_MAP[key]; }
+    return null;
+  }
+
+  function getCategoryOverride(establishment) {
+    if (!establishment) return null;
+    const key = establishment.toLowerCase().trim();
+    if (merchantMemory[key]) return merchantMemory[key];
+    return matchDefaultCategory(establishment);
+  }
+
+  async function rememberMerchant(establishment, categoryId, subcategoryId) {
+    if (!establishment) return;
+    const key = establishment.toLowerCase().trim();
+    const next = { ...merchantMemory, [key]: { categoryId, subcategoryId: subcategoryId || null } };
+    setMerchantMemory(next);
+    const ok = await LocalDB.setTable('merchant_memory', next);
+    if (!ok) flagSaveError();
+  }
+
+  async function forgetMerchants() {
+    setMerchantMemory({});
+    const ok = await LocalDB.setTable('merchant_memory', {});
+    if (!ok) flagSaveError();
+  }
+
+  async function saveSettingsField(next) {
+    setSettings(next);
+    const ok = await LocalDB.setTable('settings', next);
+    if (!ok) flagSaveError();
+  }
+
+  async function saveGoalsField(next) {
+    setGoals(next);
+    const ok = await LocalDB.setTable('goals', next);
+    if (!ok) flagSaveError();
+  }
+
+  // ---------- Category management ----------
+  async function addCategory() {
+    const name = newCategoryName.trim();
+    if (!name) return;
+    const id = `${slugify(name)}_${uid().slice(0, 4)}`;
+    const next = [...categories, { id, name, color: nextColor(categories.length), subcategories: [] }];
+    setCategories(next);
+    setNewCategoryName('');
+    const ok = await LocalDB.setTable('categories', next);
+    if (!ok) flagSaveError();
+  }
+
+  async function addSubcategory(categoryId) {
+    const draft = (newSubcategoryDrafts[categoryId] || '').trim();
+    if (!draft) return;
+    const subId = `${slugify(draft)}_${uid().slice(0, 4)}`;
+    const next = categories.map(c => c.id === categoryId ? { ...c, subcategories: [...(c.subcategories || []), { id: subId, name: draft }] } : c);
+    setCategories(next);
+    setNewSubcategoryDrafts(prev => ({ ...prev, [categoryId]: '' }));
+    const ok = await LocalDB.setTable('categories', next);
+    if (!ok) flagSaveError();
+  }
+
+  async function removeCategory(categoryId) {
+    if (categoryId === 'outros') return; // keep a safe fallback category always available
+    const nextCategories = categories.filter(c => c.id !== categoryId);
+    const nextTx = transactions.map(t => t.categoryId === categoryId ? { ...t, categoryId: 'outros', subcategoryId: null } : t);
+    const nextFixed = fixedTemplates.map(t => t.categoryId === categoryId ? { ...t, categoryId: 'outros', subcategoryId: null } : t);
+    setCategories(nextCategories);
+    setTransactions(nextTx);
+    setFixedTemplates(nextFixed);
+    const ok1 = await LocalDB.setTable('categories', nextCategories);
+    const ok2 = await LocalDB.setTable('transactions', nextTx);
+    const ok3 = await LocalDB.setTable('fixed_templates', nextFixed);
+    if (!ok1 || !ok2 || !ok3) flagSaveError();
+  }
+
+  async function removeSubcategory(categoryId, subcategoryId) {
+    const nextCategories = categories.map(c => c.id === categoryId ? { ...c, subcategories: (c.subcategories || []).filter(s => s.id !== subcategoryId) } : c);
+    const nextTx = transactions.map(t => (t.categoryId === categoryId && t.subcategoryId === subcategoryId) ? { ...t, subcategoryId: null } : t);
+    const nextFixed = fixedTemplates.map(t => (t.categoryId === categoryId && t.subcategoryId === subcategoryId) ? { ...t, subcategoryId: null } : t);
+    setCategories(nextCategories);
+    setTransactions(nextTx);
+    setFixedTemplates(nextFixed);
+    const ok1 = await LocalDB.setTable('categories', nextCategories);
+    const ok2 = await LocalDB.setTable('transactions', nextTx);
+    const ok3 = await LocalDB.setTable('fixed_templates', nextFixed);
+    if (!ok1 || !ok2 || !ok3) flagSaveError();
+  }
+
+  async function addIncomeCategory(name) {
+    const trimmed = name.trim();
+    if (!trimmed || incomeCategories.includes(trimmed)) return;
+    const next = [...incomeCategories, trimmed];
+    setIncomeCategories(next);
+    const ok = await LocalDB.setTable('income_categories', next);
+    if (!ok) flagSaveError();
+  }
+
+  async function updateCategoryBudget(categoryId, rawValue) {
+    const budget = parseFloat(String(rawValue).replace(',', '.'));
+    const next = categories.map(c => c.id === categoryId ? { ...c, budget: (!budget || budget <= 0) ? null : budget } : c);
+    setCategories(next);
+    const ok = await LocalDB.setTable('categories', next);
+    if (!ok) flagSaveError();
+  }
+
+  // ---------- Manual add (unchanged flow) ----------
+  function openAddForm() {
+    setAddForm({ type: 'expense', amount: '', categoryId: categories[0] ? categories[0].id : 'outros', subcategoryId: '', establishment: '', date: todayISO(), note: '' });
+    setShowAddForm(true);
+  }
+
+  function establishmentBlur() {
+    const match = getCategoryOverride(addForm.establishment);
+    if (match) setAddForm(f => ({ ...f, categoryId: match.categoryId, subcategoryId: match.subcategoryId || '' }));
+  }
+
+  async function saveAddForm() {
+    const amount = parseFloat(String(addForm.amount).replace(',', '.'));
+    if (!amount || amount <= 0) return;
+    const tx = {
+      id: uid(), type: addForm.type, amount,
+      categoryId: addForm.type === 'expense' ? addForm.categoryId : null,
+      subcategoryId: addForm.type === 'expense' ? (addForm.subcategoryId || null) : null,
+      establishment: addForm.type === 'expense' ? addForm.establishment : '',
+      date: addForm.date || todayISO(), note: addForm.note || '',
+    };
+    // For income, store the chosen "category" (income label) directly in note-free field via categoryId slot reused as label
+    if (addForm.type === 'income') { tx.categoryId = null; tx.incomeCategory = addForm.incomeCategory || incomeCategories[0]; }
+    const next = [tx, ...transactions];
+    setTransactions(next);
+    setShowAddForm(false);
+    await persistTransactions(next);
+    if (addForm.type === 'expense' && addForm.establishment) rememberMerchant(addForm.establishment, addForm.categoryId, addForm.subcategoryId);
+  }
+
+  // ---------- AI capture (voice + photo) ----------
+  function resetCaptureFlow() {
+    setActiveCapture(null); setIsListening(false); setIsProcessing(false); setAiError(null); setPendingEntry(null);
+  }
+
+  async function processFreeText(text) {
+    if (!text || !text.trim()) return;
+    setIsProcessing(true); setAiError(null);
+    try {
+      const raw = await askClaude([{ role: 'user', content: text }], extractionSystemPrompt(categories, incomeCategories));
+      const parsed = parseJsonSafe(raw);
+      if (!parsed || !parsed.amount || parsed.amount <= 0) {
+        setAiError('Não consegui perceber o valor. Tenta ser mais direto, por exemplo "gastei 6 euros em café".');
+        setIsProcessing(false); return;
+      }
+      if (parsed.type === 'income') {
+        const incomeCat = incomeCategories.find(c => c.toLowerCase() === String(parsed.categoryName || '').toLowerCase()) || incomeCategories[0];
+        setPendingEntry({ type: 'income', amount: parsed.amount, incomeCategory: incomeCat, date: parsed.date || todayISO(), note: parsed.description || '', establishment: null });
+      } else {
+        const override = getCategoryOverride(parsed.establishment);
+        const resolved = override || resolveCategoryByName(categories, parsed.categoryName, parsed.subcategoryName);
+        setPendingEntry({ type: 'expense', amount: parsed.amount, categoryId: resolved.categoryId, subcategoryId: resolved.subcategoryId, date: parsed.date || todayISO(), note: parsed.description || '', establishment: parsed.establishment || '', learned: !!override });
+      }
+    } catch (e) { setAiError('Não foi possível ligar à IA agora. Verifica a ligação e tenta novamente.'); }
+    setIsProcessing(false);
+  }
+
+  function startVoice() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    setActiveCapture('voice'); setAiError(null);
+    if (!SR) { setAiError('O reconhecimento de voz não é suportado neste navegador.'); return; }
+    const recognition = new SR();
+    recognition.lang = 'pt-PT'; recognition.interimResults = false; recognition.maxAlternatives = 1;
+    setIsListening(true);
+    recognition.onresult = (e) => { const transcript = e.results[0][0].transcript; setIsListening(false); processFreeText(transcript); };
+    recognition.onerror = () => { setIsListening(false); setAiError('Não percebi o que disseste. Tenta outra vez.'); };
+    recognition.onend = () => setIsListening(false);
+    try { recognition.start(); } catch (e) { setIsListening(false); setAiError('Não foi possível iniciar o microfone.'); }
+  }
+
+  function openPhotoCapture() {
+    setActiveCapture('photo'); setAiError(null);
+    if (fileInputRef.current) fileInputRef.current.click();
+  }
+
+  async function handlePhotoFile(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setIsProcessing(true); setAiError(null);
+    try {
+      const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+      const base64 = dataUrl.split(',')[1];
+      const mediaType = file.type || 'image/jpeg';
+      const raw = await askClaude([{
+        role: 'user',
+        content: [{ type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } }, { type: 'text', text: 'Extrai os dados desta despesa a partir do recibo fotografado.' }],
+      }], receiptSystemPrompt(categories));
+      const parsed = parseJsonSafe(raw);
+      if (!parsed || !parsed.amount || parsed.amount <= 0) { setAiError('Não consegui ler o recibo. Tenta com melhor luz, ou adiciona manualmente.'); setIsProcessing(false); return; }
+      const override = getCategoryOverride(parsed.establishment);
+      const resolved = override || resolveCategoryByName(categories, parsed.categoryName, parsed.subcategoryName);
+      setPendingEntry({ type: 'expense', amount: parsed.amount, categoryId: resolved.categoryId, subcategoryId: resolved.subcategoryId, date: parsed.date || todayISO(), note: '', establishment: parsed.establishment || '', learned: !!override });
+    } catch (e) { setAiError('Não foi possível processar a foto agora.'); }
+    setIsProcessing(false);
+  }
+
+  async function confirmPendingEntry() {
+    if (!pendingEntry) return;
+    const amount = parseFloat(String(pendingEntry.amount).replace(',', '.'));
+    if (!amount || amount <= 0) return;
+    const tx = pendingEntry.type === 'income'
+      ? { id: uid(), type: 'income', amount, categoryId: null, subcategoryId: null, incomeCategory: pendingEntry.incomeCategory, establishment: '', date: pendingEntry.date || todayISO(), note: pendingEntry.note || '' }
+      : { id: uid(), type: 'expense', amount, categoryId: pendingEntry.categoryId, subcategoryId: pendingEntry.subcategoryId, establishment: pendingEntry.establishment || '', date: pendingEntry.date || todayISO(), note: pendingEntry.note || '' };
+    const next = [tx, ...transactions];
+    setTransactions(next);
+    const establishment = pendingEntry.establishment;
+    const categoryId = pendingEntry.categoryId;
+    const subcategoryId = pendingEntry.subcategoryId;
+    resetCaptureFlow();
+    await persistTransactions(next);
+    if (establishment && categoryId) rememberMerchant(establishment, categoryId, subcategoryId);
+  }
+
+  const firstWeekdayIndex = (new Date(year, month, 1).getDay() + 6) % 7;
+  const calendarCells = [...Array(firstWeekdayIndex).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
+
+  function dayCellStyle(d) {
+    if (!d) return { background: 'transparent', border: 'none' };
+    const spent = dailyTotals[d] || 0;
+    const isPast = d <= dayOfMonth;
+    const isToday = d === dayOfMonth;
+    let background = COLORS.paperDark;
+    if (isPast && spent > 0) {
+      const ratio = spent / (dailyTarget || 1);
+      const color = ratio <= 1 ? COLORS.sage : COLORS.coral;
+      const alpha = Math.min(0.9, 0.25 + ratio * 0.35);
+      background = hexToRgba(color, alpha);
+    }
+    return { background, border: isToday ? `2px solid ${COLORS.gold}` : `1px solid ${COLORS.border}` };
+  }
+
+  function activeGoalCard() {
+    if (goals.activeGoal === 'emergency') {
+      const pct = goals.emergencyTarget > 0 ? Math.min(100, (goals.emergencyCurrent / goals.emergencyTarget) * 100) : 0;
+      const remaining = Math.max(0, goals.emergencyTarget - goals.emergencyCurrent);
+      return { title: 'Fundo de emergência', pct, line: remaining > 0 ? `Faltam ${currency(remaining)} para completares o teu Fundo de Emergência.` : 'Meta atingida! 🎉' };
+    }
+    if (goals.activeGoal === 'etf') {
+      const pct = goals.etfTarget > 0 ? Math.min(100, (investedAllTime / goals.etfTarget) * 100) : 0;
+      return { title: 'ETF S&P 500', pct, line: `Este mês já investiste ${currency(investedThisMonth)}.` };
+    }
+    const remaining = Math.max(0, settings.savingsGoal - netSavings);
+    return { title: 'Meta de poupança', pct: savingsGoalPct, line: remaining > 0 ? `Faltam ${currency(remaining)} para atingires a meta deste mês.` : 'Meta atingida este mês! 🎉' };
+  }
+  const goalCard = activeGoalCard();
+
+  // ---------- Conselheiro Financeiro: weekly comparison ----------
+  function isoDaysAgo(n) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - n);
+    return d.toISOString().slice(0, 10);
+  }
+  const thisWeekTx = useMemo(() => transactions.filter(t => t.type === 'expense' && t.date >= isoDaysAgo(6) && t.date <= todayISO()), [transactions]);
+  const lastWeekTx = useMemo(() => transactions.filter(t => t.type === 'expense' && t.date >= isoDaysAgo(13) && t.date <= isoDaysAgo(7)), [transactions]);
+  const weekComparison = useMemo(() => {
+    const curMap = summarizeByKey(thisWeekTx, categories);
+    const prevMap = summarizeByKey(lastWeekTx, categories);
+    return compareSummaries(curMap, prevMap).filter(r => r.current > 0 || r.previous > 0);
+  }, [thisWeekTx, lastWeekTx, categories]);
+  const thisWeekTotal = thisWeekTx.reduce((s, t) => s + t.amount, 0);
+  const lastWeekTotal = lastWeekTx.reduce((s, t) => s + t.amount, 0);
+
+  const weeklyReport = useMemo(() => {
+    const lines = [];
+    const biggestIncrease = weekComparison.filter(r => r.previous >= 5).sort((a, b) => b.diffPct - a.diffPct)[0];
+    const biggestDecrease = weekComparison.filter(r => r.previous >= 5).sort((a, b) => a.diffPct - b.diffPct)[0];
+    if (biggestIncrease && biggestIncrease.diffPct >= 15) lines.push(`Esta semana gastaste mais em ${biggestIncrease.label} do que na semana passada (+${Math.round(biggestIncrease.diffPct)}%).`);
+    if (biggestDecrease && biggestDecrease.diffPct <= -15) lines.push(`Reduziste os gastos em ${biggestDecrease.label} esta semana (${Math.round(biggestDecrease.diffPct)}%).`);
+    lines.push(thisWeekTotal <= lastWeekTotal ? `Gastaste ${currency(thisWeekTotal)} esta semana, menos do que na semana passada (${currency(lastWeekTotal)}).` : `Gastaste ${currency(thisWeekTotal)} esta semana, mais do que na semana passada (${currency(lastWeekTotal)}).`);
+    return lines;
+  }, [weekComparison, thisWeekTotal, lastWeekTotal]);
+
+  const monthlyReport = useMemo(() => {
+    const wellDone = [];
+    const improve = [];
+    monthComparison.forEach(row => {
+      if (row.previous < 5) return;
+      if (row.diffPct <= -15) wellDone.push(`Reduziste os gastos em ${row.label} relativamente ao mês passado (${Math.round(row.diffPct)}%).`);
+      if (row.diffPct >= 15) improve.push(`As despesas em ${row.label} aumentaram ${Math.round(row.diffPct)}% este mês.`);
+    });
+    if (netSavings >= settings.savingsGoal && settings.savingsGoal > 0) wellDone.push('Estás a cumprir a tua meta de poupança este mês.');
+    const biggestMove = [...monthComparison].filter(r => r.previous >= 5).sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct))[0];
+    const decision = projectedMonthTotal > settings.monthlyBudget
+      ? `Ao ritmo atual vais terminar o mês acima do orçamento. Reduz gastos em ${topCategory ? topCategory.name : 'categorias com mais peso'} nos próximos dias.`
+      : 'Mantendo este ritmo, vais terminar o mês dentro do orçamento definido.';
+    return {
+      wellDone, improve,
+      topCategory: topCategory ? `${topCategory.name} (${currency(topCategory.value)})` : 'ainda sem dados suficientes',
+      biggestMove: biggestMove ? `${biggestMove.label} (${biggestMove.diffPct >= 0 ? '+' : ''}${Math.round(biggestMove.diffPct)}%)` : 'sem alterações relevantes',
+      savingsOnTrack: settings.savingsGoal > 0 ? netSavings >= settings.savingsGoal : null,
+      decision,
+    };
+  }, [monthComparison, netSavings, settings.savingsGoal, settings.monthlyBudget, projectedMonthTotal, topCategory]);
+
+  // ---------- "Posso comprar isto?" ----------
+  const [purchaseName, setPurchaseName] = useState('');
+  const [purchaseAmount, setPurchaseAmount] = useState('');
+  const [purchaseResult, setPurchaseResult] = useState(null);
+
+  function analyzePurchase() {
+    const amount = parseFloat(String(purchaseAmount).replace(',', '.'));
+    if (!amount || amount <= 0) return;
+    const name = purchaseName.trim() || 'este produto';
+    const remainingAfter = remainingBudget - amount;
+    const netSavingsAfter = netSavings - amount;
+    const goalStillReachable = settings.savingsGoal > 0 ? netSavingsAfter >= settings.savingsGoal : true;
+    const goalWasReachable = settings.savingsGoal > 0 ? netSavings >= settings.savingsGoal : true;
+
+    let verdict, tone, reason;
+    if (remainingAfter < 0) {
+      verdict = 'Talvez seja melhor esperar.';
+      tone = 'bad';
+      reason = `Depois de comprares ${name} por ${currency(amount)}, ficarias ${currency(Math.abs(remainingAfter))} acima do limite de gastos deste mês.`;
+    } else if (goalWasReachable && !goalStillReachable) {
+      verdict = 'Se comprares, comprometes a tua meta.';
+      tone = 'warn';
+      reason = `Comprar ${name} por ${currency(amount)} deixa-te com ${currency(netSavingsAfter)} de saldo este mês — abaixo da tua meta de poupança de ${currency(settings.savingsGoal)}.`;
+    } else if (projectedMonthTotal + amount > settings.monthlyBudget) {
+      verdict = 'Podes comprar, com atenção.';
+      tone = 'warn';
+      reason = `Ao ritmo atual já estavas perto do limite mensal; esta compra de ${currency(amount)} deixa pouca margem até ao fim do mês.`;
+    } else {
+      verdict = 'Podes comprar.';
+      tone = 'good';
+      reason = `Esta compra de ${currency(amount)} não compromete os teus objetivos. Depois de a fazeres, ainda ficas com ${currency(Math.max(0, remainingAfter))} de margem no orçamento e ${currency(netSavingsAfter)} de saldo este mês.`;
+    }
+    setPurchaseResult({ verdict, tone, reason });
+  }
+
+  const recentTransactions = useMemo(() => [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), [transactions]);
+
+
+
+  function movementLabel(t) {
+    if (t.type === 'income') return t.incomeCategory || 'Ganho';
+    const cat = findCategory(categories, t.categoryId);
+    const sub = findSubcategory(categories, t.categoryId, t.subcategoryId);
+    return sub ? `${cat ? cat.name : 'Outros'} · ${sub.name}` : (cat ? cat.name : 'Outros');
+  }
+
+  const filteredMovements = useMemo(() => {
+    return [...transactions]
+      .filter(t => movTypeFilter === 'all' || t.type === movTypeFilter)
+      .filter(t => movCategoryFilter === 'all' || t.categoryId === movCategoryFilter)
+      .filter(t => {
+        if (!movSearch.trim()) return true;
+        const q = movSearch.toLowerCase();
+        const label = movementLabel(t).toLowerCase();
+        return label.includes(q) || (t.note || '').toLowerCase().includes(q) || (t.establishment || '').toLowerCase().includes(q);
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [transactions, movTypeFilter, movCategoryFilter, movSearch, categories]);
+
+  if (!loaded) {
+    return (
+      <div style={{ background: COLORS.paper, minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Inter', sans-serif" }}>
+        <style>{`${FONT_IMPORT}`}</style>
+        <PiggyBank size={28} color={COLORS.primary} />
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ background: COLORS.paper, minHeight: '100vh', fontFamily: "'Inter', sans-serif", color: COLORS.ink }}>
+      <style>{`
+        ${FONT_IMPORT}
+        .fraunces { font-family: 'Fraunces', serif; }
+        .ledger-cell { transition: transform 0.15s ease; }
+        .ledger-cell:hover { transform: scale(1.1); }
+        input, select, textarea { font-family: 'Inter', sans-serif; }
+        ::selection { background: ${COLORS.gold}; color: white; }
+        @keyframes pulseMic { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.15); opacity: 0.7; } }
+        .mic-pulse { animation: pulseMic 1.2s ease-in-out infinite; }
+      `}</style>
+
+      <input ref={fileInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhotoFile} style={{ display: 'none' }} />
+
+      <header style={{ borderBottom: `1px solid ${COLORS.border}` }} className="px-5 pt-6 pb-4">
+        <div className="max-w-2xl mx-auto flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <PiggyBank size={22} color={COLORS.primary} />
+              <h1 className="fraunces" style={{ fontSize: '22px', fontWeight: 600, color: COLORS.primary }}>Cofre Diário</h1>
+            </div>
+            <p style={{ fontSize: '13px', color: COLORS.inkSoft, marginTop: '2px' }}>{monthNames[month]} de {year} · dia {dayOfMonth} de {daysInMonth}</p>
+          </div>
+          <button onClick={() => setShowSettings(true)} style={{ color: COLORS.inkSoft }}><Settings size={20} /></button>
+        </div>
+      </header>
+
+      <nav className="max-w-2xl mx-auto px-5 pt-4 flex gap-1 overflow-x-auto">
+        {[['painel', 'Painel'], ['movimentos', 'Movimentos'], ['fixas', 'Fixas'], ['estatisticas', 'Estatísticas'], ['objetivos', 'Objetivos'], ['categorias', 'Categorias'], ['conselheiro', 'Conselheiro']].map(([key, label]) => (
+          <button
+            key={key} onClick={() => setTab(key)}
+            style={{
+              fontSize: '13px', fontWeight: 600, padding: '8px 12px', borderRadius: '8px 8px 0 0', whiteSpace: 'nowrap',
+              background: tab === key ? COLORS.paperDark : 'transparent',
+              color: tab === key ? COLORS.primary : COLORS.inkSoft,
+              borderBottom: tab === key ? `2px solid ${COLORS.primary}` : '2px solid transparent',
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {saveError && (
+        <div className="max-w-2xl mx-auto px-5 pt-3">
+          <div style={{ background: hexToRgba(COLORS.coral, 0.12), border: `1px solid ${COLORS.coral}`, borderRadius: '10px' }} className="p-3 flex items-center justify-between gap-2">
+            <p style={{ fontSize: '12.5px', color: COLORS.coral, lineHeight: 1.4 }}>{saveError}</p>
+            <button onClick={() => setSaveError(null)}><X size={15} color={COLORS.coral} /></button>
+          </div>
+        </div>
+      )}
+
+      <main className="max-w-2xl mx-auto px-5 pb-32 pt-5">
+
+        {tab === 'painel' && (
+          <div className="flex flex-col gap-4">
+            <p className="fraunces" style={{ fontSize: '17px', fontWeight: 500, color: COLORS.inkSoft }}>{greeting}</p>
+
+            <div style={{ background: COLORS.primary, borderRadius: '18px' }} className="p-6 text-white">
+              <p style={{ fontSize: '13px', fontWeight: 600, opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.03em' }}>Saldo disponível</p>
+              <p className="fraunces" style={{ fontSize: '40px', fontWeight: 600, marginTop: '4px' }}>{currency(netSavings)}</p>
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '16px' }} className="p-5">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }}>Hoje podes gastar</p>
+              <p className="fraunces" style={{ fontSize: '30px', fontWeight: 600, color: COLORS.gold, marginTop: '4px' }}>{currency(availableToday)}</p>
+            </div>
+
+            <div style={{ background: onTrack ? hexToRgba(COLORS.sage, 0.12) : hexToRgba(COLORS.coral, 0.12), borderRadius: '16px', border: `1px solid ${onTrack ? COLORS.sage : COLORS.coral}` }} className="p-4 flex items-center gap-2.5">
+              <span style={{ fontSize: '20px' }}>{onTrack ? '🟢' : '🔴'}</span>
+              <p style={{ fontSize: '14.5px', fontWeight: 600, color: onTrack ? COLORS.primary : COLORS.coral }}>
+                {onTrack ? 'Estás dentro do orçamento.' : 'Estás acima do orçamento.'}
+              </p>
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '16px' }} className="p-5">
+              <div className="flex items-center justify-between mb-2">
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }}>{goalCard.title}</p>
+                <span style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.primary }}>{Math.round(goalCard.pct)}%</span>
+              </div>
+              <div style={{ background: COLORS.paperDark, borderRadius: '999px', height: '12px', overflow: 'hidden' }}>
+                <div style={{ width: `${goalCard.pct}%`, height: '100%', background: COLORS.gold, borderRadius: '999px', transition: 'width 0.4s ease' }} />
+              </div>
+              <p style={{ fontSize: '12.5px', color: COLORS.inkSoft, marginTop: '8px', lineHeight: 1.5 }}>{goalCard.line}</p>
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '16px' }} className="p-5">
+              <div className="flex items-center justify-between mb-3">
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }}>Últimos movimentos</p>
+                <button onClick={() => setTab('movimentos')} className="flex items-center" style={{ fontSize: '12px', fontWeight: 600, color: COLORS.primary }}>
+                  Ver todos <ChevronRight size={14} />
+                </button>
+              </div>
+              {recentTransactions.length === 0 ? (
+                <p style={{ fontSize: '13px', color: COLORS.inkSoft, textAlign: 'center' }} className="py-6">Ainda não há movimentos.</p>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {recentTransactions.map(t => (
+                    <div key={t.id} className="flex items-center justify-between">
+                      <div>
+                        <p style={{ fontSize: '13.5px', fontWeight: 600 }}>{movementLabel(t)}</p>
+                        <p style={{ fontSize: '11.5px', color: COLORS.inkSoft }}>{t.date.split('-').reverse().join('/')}</p>
+                      </div>
+                      <span className="fraunces" style={{ fontSize: '14px', fontWeight: 600, color: t.type === 'income' ? COLORS.sage : COLORS.coral }}>
+                        {t.type === 'income' ? '+' : '−'}{currency(t.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'movimentos' && (
+          <div className="flex flex-col gap-3">
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '12px' }} className="px-3 flex items-center gap-2">
+              <Search size={15} color={COLORS.inkSoft} />
+              <input
+                type="text" placeholder="Pesquisar por categoria, estabelecimento ou nota..."
+                value={movSearch} onChange={e => setMovSearch(e.target.value)}
+                style={{ border: 'none', outline: 'none', padding: '10px 0', fontSize: '13.5px', width: '100%' }}
+              />
+            </div>
+
+            <div className="flex gap-2">
+              {[['all', 'Tudo'], ['expense', 'Gastos'], ['income', 'Ganhos']].map(([key, label]) => (
+                <button
+                  key={key} onClick={() => setMovTypeFilter(key)}
+                  style={{ flex: 1, borderRadius: '8px', padding: '8px', fontSize: '12.5px', fontWeight: 600, background: movTypeFilter === key ? COLORS.primary : COLORS.paperDark, color: movTypeFilter === key ? 'white' : COLORS.ink }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <select value={movCategoryFilter} onChange={e => setMovCategoryFilter(e.target.value)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '13.5px', width: '100%' }}>
+              <option value="all">Todas as categorias</option>
+              {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+
+            {filteredMovements.length === 0 && (
+              <p style={{ fontSize: '13.5px', color: COLORS.inkSoft, textAlign: 'center' }} className="py-10">Nenhum movimento encontrado.</p>
+            )}
+            {filteredMovements.map(t => (
+              <div key={t.id} style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '12px' }} className="p-3.5 flex items-center justify-between">
+                <div>
+                  <p style={{ fontSize: '14px', fontWeight: 600 }}>{movementLabel(t)}</p>
+                  <p style={{ fontSize: '12px', color: COLORS.inkSoft }}>{t.date.split('-').reverse().join('/')}{t.establishment ? ` · ${t.establishment}` : ''}{t.note ? ` · ${t.note}` : ''}</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="fraunces" style={{ fontSize: '15px', fontWeight: 600, color: t.type === 'income' ? COLORS.sage : COLORS.coral }}>
+                    {t.type === 'income' ? '+' : '−'}{currency(t.amount)}
+                  </span>
+                  <button onClick={() => removeTransaction(t.id)}><Trash2 size={15} color={COLORS.inkSoft} /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'fixas' && (
+          <div className="flex flex-col gap-4">
+            <div style={{ background: COLORS.paperDark, borderRadius: '12px', border: `1px dashed ${COLORS.gold}` }} className="p-3.5">
+              <p style={{ fontSize: '12.5px', lineHeight: 1.5, color: COLORS.ink }}>
+                Estas despesas repetem-se todos os meses, mas os valores mudam — por isso tens de confirmar o valor de <strong>{monthNames[month]}</strong> em cada um dos campos abaixo.
+              </p>
+            </div>
+
+            {fixedTemplates.map(tpl => {
+              const currentValue = fixedInputs[tpl.id] !== undefined ? fixedInputs[tpl.id] : (fixedEntriesThisMonth[tpl.id] != null ? String(fixedEntriesThisMonth[tpl.id]) : '');
+              const isFilled = fixedEntriesThisMonth[tpl.id] != null;
+              const cat = findCategory(categories, tpl.categoryId);
+              const sub = findSubcategory(categories, tpl.categoryId, tpl.subcategoryId);
+              return (
+                <div key={tpl.id} style={{ background: 'white', border: `1px solid ${isFilled ? COLORS.border : COLORS.gold}`, borderRadius: '12px' }} className="p-3.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <p style={{ fontSize: '14px', fontWeight: 600 }}>{tpl.name}</p>
+                      <p style={{ fontSize: '11.5px', color: COLORS.inkSoft }}>{cat ? cat.name : 'Outros'}{sub ? ` · ${sub.name}` : ''}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {isFilled
+                        ? <span style={{ fontSize: '11px', fontWeight: 600, color: COLORS.sage, display: 'flex', alignItems: 'center', gap: '3px' }}><Check size={12} /> preenchido</span>
+                        : <span style={{ fontSize: '11px', fontWeight: 600, color: COLORS.gold, display: 'flex', alignItems: 'center', gap: '3px' }}><AlertCircle size={12} /> por preencher</span>}
+                      <button onClick={() => removeFixedTemplate(tpl.id)}><Trash2 size={14} color={COLORS.inkSoft} /></button>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text" inputMode="decimal" placeholder={`Valor de ${monthNames[month]} (€)`}
+                      value={currentValue}
+                      onChange={e => setFixedInputs(prev => ({ ...prev, [tpl.id]: e.target.value }))}
+                      onBlur={e => { if (e.target.value !== '') saveFixedAmount(tpl.id, e.target.value); }}
+                      style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', flex: 1 }}
+                    />
+                    <button onClick={() => saveFixedAmount(tpl.id, currentValue)} style={{ background: COLORS.primary, color: 'white', borderRadius: '8px', padding: '9px 14px', fontSize: '13px', fontWeight: 600 }}>Guardar</button>
+                  </div>
+                </div>
+              );
+            })}
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '12px' }} className="p-3.5">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2.5">Nova despesa fixa</p>
+              <div className="flex flex-col gap-2.5">
+                <input type="text" placeholder="ex: Ginásio, Seguro do carro..." value={newFixedName} onChange={e => setNewFixedName(e.target.value)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%' }} />
+                <select value={newFixedCategoryId} onChange={e => { setNewFixedCategoryId(e.target.value); setNewFixedSubcategoryId(''); }} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%' }}>
+                  {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                <select value={newFixedSubcategoryId} onChange={e => setNewFixedSubcategoryId(e.target.value)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%' }}>
+                  <option value="">Sem subcategoria</option>
+                  {(findCategory(categories, newFixedCategoryId)?.subcategories || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+                <button onClick={addFixedTemplate} style={{ background: COLORS.gold, color: 'white', borderRadius: '8px', padding: '10px', fontSize: '13.5px', fontWeight: 600 }} className="flex items-center justify-center gap-1.5">
+                  <Plus size={15} /> Adicionar despesa fixa
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'estatisticas' && (
+          <div className="flex flex-col gap-4">
+            {subcategoryTotals.length > 0 && (
+              <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2.5">Para onde foi o dinheiro este mês?</p>
+                <div className="flex flex-col gap-2">
+                  {subcategoryTotals.map((s, i) => (
+                    <div key={i} className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5" style={{ fontSize: '13.5px' }}><span style={{ width: 8, height: 8, borderRadius: 2, background: s.color, display: 'inline-block', flexShrink: 0 }}></span>{s.label}</span>
+                      <span className="fraunces" style={{ fontSize: '14px', fontWeight: 600 }}>{currency(s.value)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {smartAlerts.length > 0 && (
+              <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+                <div className="flex items-center gap-1.5 mb-3" style={{ color: COLORS.primary }}>
+                  <Bell size={15} />
+                  <p style={{ fontSize: '12.5px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em' }}>Alertas inteligentes</p>
+                </div>
+                <div className="flex flex-col gap-2.5">
+                  {smartAlerts.map((a, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <span style={{ fontSize: '14px', marginTop: '1px' }}>{a.tone === 'good' ? '✅' : a.tone === 'bad' ? '⚠️' : '🔶'}</span>
+                      <p style={{ fontSize: '13px', lineHeight: 1.5, color: COLORS.ink }}>{a.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {pendingFixedTemplates.length > 0 && (
+              <div style={{ background: 'white', border: `1px solid ${COLORS.gold}`, borderRadius: '14px' }} className="p-3.5">
+                <p style={{ fontSize: '12.5px', color: COLORS.coral, display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <AlertCircle size={13} /> Despesas fixas por preencher: {pendingFixedTemplates.map(t => t.name).join(', ')}
+                </p>
+              </div>
+            )}
+
+            {topExpenses.length > 0 && (
+              <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2.5">As 5 maiores despesas</p>
+                <div className="flex flex-col gap-2.5">
+                  {topExpenses.map((t, i) => (
+                    <div key={t.id} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span style={{ fontSize: '11.5px', fontWeight: 700, color: COLORS.inkSoft, width: '14px' }}>{i + 1}</span>
+                        <div>
+                          <p style={{ fontSize: '13.5px', fontWeight: 600 }}>{movementLabel(t)}</p>
+                          <p style={{ fontSize: '11.5px', color: COLORS.inkSoft }}>{t.date.split('-').reverse().join('/')}{t.establishment ? ` · ${t.establishment}` : ''}</p>
+                        </div>
+                      </div>
+                      <span className="fraunces" style={{ fontSize: '15.5px', fontWeight: 600, color: COLORS.coral }}>{currency(t.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <div className="flex items-center gap-1.5 mb-3" style={{ color: COLORS.inkSoft }}>
+                <CalendarDays size={15} />
+                <p style={{ fontSize: '12.5px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.02em' }}>Calendário de intensidade</p>
+              </div>
+              <div className="grid grid-cols-7 gap-1.5 mb-1.5">
+                {weekdayLabels.map(w => <div key={w} style={{ fontSize: '10px', color: COLORS.inkSoft, textAlign: 'center', fontWeight: 600 }}>{w}</div>)}
+              </div>
+              <div className="grid grid-cols-7 gap-1.5">
+                {calendarCells.map((d, i) => (
+                  <div key={i} className="ledger-cell" title={d ? `Dia ${d}: ${currency(dailyTotals[d] || 0)}` : ''} style={{ aspectRatio: '1', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: 600, color: COLORS.inkSoft, ...dayCellStyle(d) }}>
+                    {d || ''}
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-4 mt-3" style={{ fontSize: '11.5px', color: COLORS.inkSoft }}>
+                <span className="flex items-center gap-1"><span style={{ width: 9, height: 9, borderRadius: 3, background: COLORS.sage, display: 'inline-block' }}></span>dentro do ritmo</span>
+                <span className="flex items-center gap-1"><span style={{ width: 9, height: 9, borderRadius: 3, background: COLORS.coral, display: 'inline-block' }}></span>acima do ritmo</span>
+              </div>
+            </div>
+
+            {categoryTotals.length > 0 && (
+              <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Para onde foi o dinheiro?</p>
+                <div className="flex items-center gap-3">
+                  <div style={{ width: 110, height: 110 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={categoryTotals} dataKey="value" nameKey="name" innerRadius={30} outerRadius={50} paddingAngle={2}>
+                          {categoryTotals.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                        </Pie>
+                        <Tooltip formatter={(v) => currency(v)} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="flex-1 flex flex-col gap-1.5">
+                    {categoryTotals.slice(0, 5).map((c, i) => (
+                      <div key={i} className="flex items-center justify-between" style={{ fontSize: '12.5px' }}>
+                        <span className="flex items-center gap-1.5"><span style={{ width: 8, height: 8, borderRadius: 2, background: c.color, display: 'inline-block' }}></span>{c.name}</span>
+                        <span style={{ fontWeight: 600 }}>{currency(c.value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-3">O que mudou este mês?</p>
+              {!hasPrevMonthData ? (
+                <p style={{ fontSize: '13px', color: COLORS.inkSoft, lineHeight: 1.5 }}>Continua a utilizar a aplicação para receber comparações entre meses.</p>
+              ) : topChanges.length === 0 ? (
+                <p style={{ fontSize: '13px', color: COLORS.inkSoft, lineHeight: 1.5 }}>Não houve alterações significativas em relação ao mês passado.</p>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  {topChanges.map((row, i) => {
+                    const stoppedSpending = row.current === 0 && row.previous > 0;
+                    const isIncrease = !stoppedSpending && row.diffEuro > 0;
+                    const color = stoppedSpending ? COLORS.sage : isIncrease ? COLORS.coral : COLORS.sage;
+                    const text = stoppedSpending
+                      ? <>Não tiveste despesas de <strong>{row.label}</strong> este mês.</>
+                      : row.previous === 0
+                        ? <>Começaste a ter despesas de <strong>{row.label}</strong> este mês ({currency(row.current)}).</>
+                        : isIncrease
+                          ? <>Gastaste mais {currency(row.diffEuro)} em <strong>{row.label}</strong>.</>
+                          : <>Gastaste menos {currency(Math.abs(row.diffEuro))} em <strong>{row.label}</strong>.</>;
+                    return (
+                      <div key={row.key} className="flex items-start gap-2">
+                        {stoppedSpending ? <ArrowDown size={13} style={{ marginTop: '2px', flexShrink: 0, color }} /> : isIncrease ? <ArrowUp size={13} style={{ marginTop: '2px', flexShrink: 0, color }} /> : <ArrowDown size={13} style={{ marginTop: '2px', flexShrink: 0, color }} />}
+                        <p style={{ fontSize: '13px', lineHeight: 1.5, color: COLORS.ink }}>{text}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Evolução mensal da poupança</p>
+              <div style={{ height: 140 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={last6Months}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} vertical={false} />
+                    <XAxis dataKey="mes" tick={{ fontSize: 11, fill: COLORS.inkSoft }} axisLine={false} tickLine={false} />
+                    <YAxis hide />
+                    <Tooltip formatter={(v) => currency(v)} />
+                    <Bar dataKey="poupanca" radius={[4, 4, 0, 0]}>
+                      {last6Months.map((entry, i) => <Cell key={i} fill={entry.poupanca >= 0 ? COLORS.sage : COLORS.coral} />)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {topCategoryIdsForTrend.length > 0 && (
+              <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Evolução das despesas por categoria</p>
+                <div style={{ height: 150 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={categoryEvolution}>
+                      <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} vertical={false} />
+                      <XAxis dataKey="mes" tick={{ fontSize: 11, fill: COLORS.inkSoft }} axisLine={false} tickLine={false} />
+                      <YAxis hide />
+                      <Tooltip formatter={(v) => currency(v)} />
+                      {topCategoryIdsForTrend.map(catId => (
+                        <Line key={catId} type="monotone" dataKey={catId} name={findCategory(categories, catId)?.name || catId} stroke={categoryColor(categories, catId)} strokeWidth={2} dot={{ r: 2.5 }} />
+                      ))}
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="flex flex-wrap gap-3 mt-2">
+                  {topCategoryIdsForTrend.map(catId => {
+                    const cat = findCategory(categories, catId);
+                    return <span key={catId} className="flex items-center gap-1" style={{ fontSize: '11px', color: COLORS.inkSoft }}><span style={{ width: 8, height: 8, borderRadius: 2, background: cat ? cat.color : '#8B8378', display: 'inline-block' }}></span>{cat ? cat.name : catId}</span>;
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Evolução das despesas fixas</p>
+              <div style={{ height: 130 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={fixedExpensesEvolution}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} vertical={false} />
+                    <XAxis dataKey="mes" tick={{ fontSize: 11, fill: COLORS.inkSoft }} axisLine={false} tickLine={false} />
+                    <YAxis hide />
+                    <Tooltip formatter={(v) => currency(v)} />
+                    <Bar dataKey="fixas" radius={[4, 4, 0, 0]} fill={COLORS.gold} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div style={{ background: COLORS.paperDark, borderRadius: '14px', border: `1px dashed ${COLORS.gold}` }} className="p-4">
+              <div className="flex items-center gap-1.5 mb-1.5" style={{ color: COLORS.gold }}>
+                <Lightbulb size={15} />
+                <span style={{ fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.02em' }}>Dica de poupança</span>
+              </div>
+              <p style={{ fontSize: '13.5px', lineHeight: 1.5 }}>
+                {topCategory ? <>A tua maior despesa este mês é <strong>{topCategory.name}</strong> ({currency(topCategory.value)}). {TIPS_BY_CATEGORY[topCategory.categoryId] || TIPS_BY_CATEGORY.outros}</> : 'Regista os teus primeiros gastos para veres dicas aqui.'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {tab === 'objetivos' && (
+          <div className="flex flex-col gap-4">
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2.5">Objetivo mostrado no painel</p>
+              <div className="flex gap-2">
+                {[['savings', 'Poupança'], ['emergency', 'Emergência'], ['etf', 'ETF']].map(([key, label]) => (
+                  <button key={key} onClick={() => saveGoalsField({ ...goals, activeGoal: key })} style={{ flex: 1, borderRadius: '8px', padding: '9px', fontSize: '12.5px', fontWeight: 600, background: goals.activeGoal === key ? COLORS.primary : COLORS.paperDark, color: goals.activeGoal === key ? 'white' : COLORS.ink }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }}>Meta de poupança mensal</p>
+                <p style={{ fontSize: '13px', fontWeight: 600, color: COLORS.primary }}>{currency(netSavings)} / {currency(settings.savingsGoal)}</p>
+              </div>
+              <div style={{ background: COLORS.paperDark, borderRadius: '999px', height: '12px', overflow: 'hidden' }}>
+                <div style={{ width: `${savingsGoalPct}%`, height: '100%', background: netSavings >= 0 ? COLORS.gold : COLORS.coral, borderRadius: '999px', transition: 'width 0.4s ease' }} />
+              </div>
+              <label style={{ fontSize: '11.5px', fontWeight: 600, color: COLORS.inkSoft, marginTop: '10px', display: 'block' }}>Meta mensal (€)</label>
+              <input type="number" value={settings.savingsGoal} onChange={e => setSettings(s => ({ ...s, savingsGoal: parseFloat(e.target.value) || 0 }))} onBlur={() => saveSettingsField(settings)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Fundo de emergência</p>
+              <div style={{ background: COLORS.paperDark, borderRadius: '999px', height: '12px', overflow: 'hidden' }}>
+                <div style={{ width: `${goals.emergencyTarget > 0 ? Math.min(100, (goals.emergencyCurrent / goals.emergencyTarget) * 100) : 0}%`, height: '100%', background: COLORS.gold, borderRadius: '999px' }} />
+              </div>
+              <div className="grid grid-cols-2 gap-3 mt-3">
+                <div>
+                  <label style={{ fontSize: '11.5px', fontWeight: 600, color: COLORS.inkSoft }}>Valor atual (€)</label>
+                  <input type="number" value={goals.emergencyCurrent} onChange={e => setGoals(g => ({ ...g, emergencyCurrent: parseFloat(e.target.value) || 0 }))} onBlur={() => saveGoalsField(goals)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '11.5px', fontWeight: 600, color: COLORS.inkSoft }}>Meta (€)</label>
+                  <input type="number" value={goals.emergencyTarget} onChange={e => setGoals(g => ({ ...g, emergencyTarget: parseFloat(e.target.value) || 0 }))} onBlur={() => saveGoalsField(goals)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+                </div>
+              </div>
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Investimentos · ETF S&P 500</p>
+              <div style={{ background: COLORS.paperDark, borderRadius: '999px', height: '12px', overflow: 'hidden' }}>
+                <div style={{ width: `${goals.etfTarget > 0 ? Math.min(100, (investedAllTime / goals.etfTarget) * 100) : 0}%`, height: '100%', background: COLORS.primary, borderRadius: '999px' }} />
+              </div>
+              <p style={{ fontSize: '12px', color: COLORS.inkSoft, marginTop: '8px' }}>Investido até hoje: <strong>{currency(investedAllTime)}</strong> · Este mês: <strong>{currency(investedThisMonth)}</strong></p>
+              <label style={{ fontSize: '11.5px', fontWeight: 600, color: COLORS.inkSoft, marginTop: '8px', display: 'block' }}>Meta de investimento (€)</label>
+              <input type="number" value={goals.etfTarget} onChange={e => setGoals(g => ({ ...g, etfTarget: parseFloat(e.target.value) || 0 }))} onBlur={() => saveGoalsField(goals)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+              <p style={{ fontSize: '11px', color: COLORS.inkSoft, marginTop: '8px' }}>Regista um gasto na categoria "Financeiro" para contar aqui.</p>
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Evolução do património (6 meses)</p>
+              <div style={{ height: 140 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={patrimonyEvolution}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={COLORS.border} vertical={false} />
+                    <XAxis dataKey="mes" tick={{ fontSize: 11, fill: COLORS.inkSoft }} axisLine={false} tickLine={false} />
+                    <YAxis hide />
+                    <Tooltip formatter={(v) => currency(v)} />
+                    <Line type="monotone" dataKey="patrimonio" stroke={COLORS.primary} strokeWidth={2.5} dot={{ r: 3, fill: COLORS.primary }} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'categorias' && (
+          <div className="flex flex-col gap-3">
+            <div style={{ background: COLORS.paperDark, borderRadius: '12px', border: `1px dashed ${COLORS.gold}` }} className="p-3.5">
+              <p style={{ fontSize: '12.5px', lineHeight: 1.5, color: COLORS.ink }}>Cria as tuas próprias categorias e subcategorias sempre que precisares. "Outros" não pode ser removida — garante que nada fica sem categoria.</p>
+            </div>
+            {categories.map(cat => {
+              const isOpen = expandedCategory === cat.id;
+              return (
+                <div key={cat.id} style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '12px' }} className="p-3.5">
+                  <button onClick={() => setExpandedCategory(isOpen ? null : cat.id)} className="flex items-center justify-between w-full">
+                    <span className="flex items-center gap-2">
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: cat.color, display: 'inline-block' }}></span>
+                      <span style={{ fontSize: '14.5px', fontWeight: 600 }}>{cat.name}</span>
+                      <span style={{ fontSize: '11.5px', color: COLORS.inkSoft }}>({(cat.subcategories || []).length})</span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {cat.id !== 'outros' && (
+                        <Trash2 size={14} color={COLORS.inkSoft} onClick={(e) => { e.stopPropagation(); removeCategory(cat.id); }} />
+                      )}
+                      {isOpen ? <ChevronUp size={16} color={COLORS.inkSoft} /> : <ChevronDown size={16} color={COLORS.inkSoft} />}
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="mt-3 flex flex-col gap-2">
+                      {(cat.subcategories || []).map(sub => (
+                        <div key={sub.id} style={{ background: COLORS.paperDark, borderRadius: '8px' }} className="px-3 py-2 flex items-center justify-between">
+                          <span style={{ fontSize: '13px' }}>{sub.name}</span>
+                          <button onClick={() => removeSubcategory(cat.id, sub.id)}><Trash2 size={13} color={COLORS.inkSoft} /></button>
+                        </div>
+                      ))}
+                      <div className="flex items-center gap-2 mt-1">
+                        <input
+                          type="text" placeholder="Nova subcategoria"
+                          value={newSubcategoryDrafts[cat.id] || ''}
+                          onChange={e => setNewSubcategoryDrafts(prev => ({ ...prev, [cat.id]: e.target.value }))}
+                          style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '8px 10px', fontSize: '13px', flex: 1 }}
+                        />
+                        <button onClick={() => addSubcategory(cat.id)} style={{ background: COLORS.primary, color: 'white', borderRadius: '8px', padding: '8px 12px', fontSize: '12.5px', fontWeight: 600 }}>Adicionar</button>
+                      </div>
+                      <div className="mt-2">
+                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: COLORS.inkSoft }}>Orçamento mensal desta categoria (opcional)</label>
+                        <input
+                          type="number" placeholder="Sem limite definido"
+                          defaultValue={cat.budget || ''}
+                          onBlur={e => updateCategoryBudget(cat.id, e.target.value)}
+                          style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '8px 10px', fontSize: '13px', width: '100%', marginTop: '4px' }}
+                        />
+                        <p style={{ fontSize: '11px', color: COLORS.inkSoft, marginTop: '4px' }}>Define um limite para receberes um alerta se ultrapassares esta categoria.</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '12px' }} className="p-3.5">
+              <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2.5 flex items-center gap-1.5"><Tag size={13} /> Nova categoria</p>
+              <div className="flex items-center gap-2">
+                <input type="text" placeholder="ex: Trabalho, Hobbies..." value={newCategoryName} onChange={e => setNewCategoryName(e.target.value)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', flex: 1 }} />
+                <button onClick={addCategory} style={{ background: COLORS.gold, color: 'white', borderRadius: '8px', padding: '9px 14px', fontSize: '13px', fontWeight: 600 }}>Criar</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'conselheiro' && (
+          <div className="flex flex-col gap-4">
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <div className="flex items-center gap-1.5 mb-2" style={{ color: COLORS.primary }}>
+                <ShoppingBag size={16} />
+                <p className="fraunces" style={{ fontSize: '16px', fontWeight: 600 }}>Posso comprar isto?</p>
+              </div>
+              <p style={{ fontSize: '12.5px', color: COLORS.inkSoft, lineHeight: 1.5, marginBottom: '12px' }}>Indica o que queres comprar e o valor — analisamos o teu saldo, orçamento e metas antes de responder.</p>
+              <div className="flex flex-col gap-2.5">
+                <input type="text" placeholder="Nome do produto (opcional)" value={purchaseName} onChange={e => setPurchaseName(e.target.value)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%' }} />
+                <input type="text" inputMode="decimal" placeholder="Valor (€)" value={purchaseAmount} onChange={e => setPurchaseAmount(e.target.value)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%' }} />
+                <button onClick={analyzePurchase} style={{ background: COLORS.primary, color: 'white', borderRadius: '8px', padding: '10px', fontSize: '13.5px', fontWeight: 600 }}>Analisar</button>
+              </div>
+              {purchaseResult && (
+                <div style={{ marginTop: '14px', background: purchaseResult.tone === 'good' ? hexToRgba(COLORS.sage, 0.12) : purchaseResult.tone === 'bad' ? hexToRgba(COLORS.coral, 0.12) : hexToRgba(COLORS.gold, 0.15), border: `1px solid ${purchaseResult.tone === 'good' ? COLORS.sage : purchaseResult.tone === 'bad' ? COLORS.coral : COLORS.gold}`, borderRadius: '10px' }} className="p-3.5">
+                  <p style={{ fontSize: '14px', fontWeight: 700, color: purchaseResult.tone === 'good' ? COLORS.primary : purchaseResult.tone === 'bad' ? COLORS.coral : COLORS.gold, marginBottom: '4px' }}>{purchaseResult.verdict}</p>
+                  <p style={{ fontSize: '13px', color: COLORS.ink, lineHeight: 1.5 }}>{purchaseResult.reason}</p>
+                </div>
+              )}
+            </div>
+
+            <div style={{ background: 'white', border: `1px solid ${COLORS.border}`, borderRadius: '14px' }} className="p-4">
+              <div className="flex items-center gap-1.5 mb-2" style={{ color: COLORS.primary }}>
+                <Compass size={16} />
+                <p className="fraunces" style={{ fontSize: '16px', fontWeight: 600 }}>Conselheiro Financeiro</p>
+              </div>
+
+              <p style={{ fontSize: '11.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mt-2 mb-1.5">Resumo semanal</p>
+              <div className="flex flex-col gap-1.5 mb-3">
+                {weeklyReport.map((line, i) => <p key={i} style={{ fontSize: '13px', lineHeight: 1.5 }}>• {line}</p>)}
+              </div>
+
+              <p style={{ fontSize: '11.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em', borderTop: `1px solid ${COLORS.border}`, paddingTop: '12px' }} className="mb-1.5">Resumo mensal</p>
+              <div className="flex flex-col gap-2 text-sm">
+                <p style={{ fontSize: '13px' }}>Categoria onde mais gastaste: <strong>{monthlyReport.topCategory}</strong></p>
+                <p style={{ fontSize: '13px' }}>Maior variação: <strong>{monthlyReport.biggestMove}</strong></p>
+                {monthlyReport.savingsOnTrack != null && (
+                  <p style={{ fontSize: '13px' }}>{monthlyReport.savingsOnTrack ? '✅ Estás a cumprir a tua meta de poupança.' : '⚠️ Ainda não estás a cumprir a tua meta de poupança este mês.'}</p>
+                )}
+                {monthlyReport.wellDone.length > 0 && (
+                  <div>
+                    <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.sage, marginTop: '6px' }}>O que fizeste bem</p>
+                    {monthlyReport.wellDone.map((l, i) => <p key={i} style={{ fontSize: '13px', lineHeight: 1.5 }}>• {l}</p>)}
+                  </div>
+                )}
+                {monthlyReport.improve.length > 0 && (
+                  <div>
+                    <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.coral, marginTop: '6px' }}>O que podes melhorar</p>
+                    {monthlyReport.improve.map((l, i) => <p key={i} style={{ fontSize: '13px', lineHeight: 1.5 }}>• {l}</p>)}
+                  </div>
+                )}
+                <div style={{ background: COLORS.paperDark, borderRadius: '10px' }} className="p-3 mt-2">
+                  <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.gold, marginBottom: '4px' }}>Melhor decisão para os próximos dias</p>
+                  <p style={{ fontSize: '13px', lineHeight: 1.5 }}>{monthlyReport.decision}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+
+      {!activeCapture && (
+        <div className="fixed bottom-6 left-0 right-0 px-5 flex items-center justify-center gap-3 max-w-2xl mx-auto">
+          <button onClick={openPhotoCapture} style={{ background: 'white', border: `1px solid ${COLORS.border}`, color: COLORS.primary, borderRadius: '999px', width: '50px', height: '50px', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 18px rgba(0,0,0,0.15)' }}>
+            <Camera size={20} />
+          </button>
+          <button onClick={openAddForm} style={{ background: COLORS.primary, color: 'white', borderRadius: '999px', padding: '14px 24px', fontSize: '14.5px', fontWeight: 600, boxShadow: '0 6px 18px rgba(0,0,0,0.2)' }} className="flex items-center gap-2">
+            <Plus size={18} /> Adicionar
+          </button>
+          <button onClick={startVoice} style={{ background: 'white', border: `1px solid ${COLORS.border}`, color: COLORS.primary, borderRadius: '999px', width: '50px', height: '50px', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 6px 18px rgba(0,0,0,0.15)' }}>
+            <Mic size={20} />
+          </button>
+        </div>
+      )}
+
+      {showAddForm && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(32,41,31,0.45)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }} onClick={() => setShowAddForm(false)}>
+          <div style={{ background: 'white', borderRadius: '18px 18px 0 0', width: '100%', maxWidth: '540px', margin: '0 auto', padding: '20px', maxHeight: '85vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <p className="fraunces" style={{ fontSize: '18px', fontWeight: 600 }}>Novo movimento</p>
+              <button onClick={() => setShowAddForm(false)}><X size={18} color={COLORS.inkSoft} /></button>
+            </div>
+
+            <div className="flex gap-2 mb-3">
+              <button onClick={() => setAddForm(f => ({ ...f, type: 'expense', categoryId: categories[0] ? categories[0].id : 'outros', subcategoryId: '' }))} style={{ flex: 1, borderRadius: '8px', padding: '9px', fontSize: '13px', fontWeight: 600, background: addForm.type === 'expense' ? COLORS.coral : COLORS.paperDark, color: addForm.type === 'expense' ? 'white' : COLORS.ink }}>Gasto</button>
+              <button onClick={() => setAddForm(f => ({ ...f, type: 'income', incomeCategory: incomeCategories[0] }))} style={{ flex: 1, borderRadius: '8px', padding: '9px', fontSize: '13px', fontWeight: 600, background: addForm.type === 'income' ? COLORS.sage : COLORS.paperDark, color: addForm.type === 'income' ? 'white' : COLORS.ink }}>Ganho</button>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Valor (€)</label>
+                <input autoFocus type="text" inputMode="decimal" placeholder="0,00" value={addForm.amount} onChange={e => setAddForm(f => ({ ...f, amount: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '16px', width: '100%', marginTop: '4px' }} />
+              </div>
+
+              {addForm.type === 'expense' ? (
+                <>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Categoria</label>
+                    <select value={addForm.categoryId} onChange={e => setAddForm(f => ({ ...f, categoryId: e.target.value, subcategoryId: '' }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }}>
+                      {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Subcategoria</label>
+                    <select value={addForm.subcategoryId} onChange={e => setAddForm(f => ({ ...f, subcategoryId: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }}>
+                      <option value="">Sem subcategoria</option>
+                      {(findCategory(categories, addForm.categoryId)?.subcategories || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Estabelecimento (opcional)</label>
+                    <input type="text" placeholder="ex: Continente, Galp..." value={addForm.establishment} onChange={e => setAddForm(f => ({ ...f, establishment: e.target.value }))} onBlur={establishmentBlur} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+                    <p style={{ fontSize: '11px', color: COLORS.inkSoft, marginTop: '4px' }}>Se preenchido, a app sugere a categoria automaticamente da próxima vez que usares o mesmo nome.</p>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Categoria de ganho</label>
+                  <select value={addForm.incomeCategory} onChange={e => setAddForm(f => ({ ...f, incomeCategory: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }}>
+                    {incomeCategories.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Data</label>
+                <input type="date" value={addForm.date} onChange={e => setAddForm(f => ({ ...f, date: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+              </div>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Nota (opcional)</label>
+                <input type="text" placeholder="ex: jantar com amigos" value={addForm.note} onChange={e => setAddForm(f => ({ ...f, note: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+              </div>
+              <button onClick={saveAddForm} style={{ background: addForm.type === 'expense' ? COLORS.coral : COLORS.primary, color: 'white', borderRadius: '10px', padding: '12px', fontSize: '14px', fontWeight: 600, marginTop: '4px' }}>Guardar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeCapture === 'voice' && !pendingEntry && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(32,41,31,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
+          <div style={{ background: 'white', borderRadius: '18px', padding: '28px', maxWidth: '320px', textAlign: 'center' }}>
+            {isListening ? (
+              <>
+                <div className="mic-pulse" style={{ width: 64, height: 64, borderRadius: '50%', background: COLORS.primary, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+                  <Mic size={28} color="white" />
+                </div>
+                <p style={{ fontSize: '14.5px', fontWeight: 600 }}>A ouvir...</p>
+                <p style={{ fontSize: '12.5px', color: COLORS.inkSoft, marginTop: '4px' }}>Diz, por exemplo: "Gastei 6 euros em café"</p>
+              </>
+            ) : isProcessing ? (
+              <>
+                <Loader2 size={32} className="animate-spin" color={COLORS.primary} style={{ margin: '0 auto 12px' }} />
+                <p style={{ fontSize: '14px', color: COLORS.inkSoft }}>A interpretar com IA...</p>
+              </>
+            ) : aiError ? (
+              <>
+                <AlertCircle size={28} color={COLORS.coral} style={{ margin: '0 auto 10px' }} />
+                <p style={{ fontSize: '13.5px', marginBottom: '14px' }}>{aiError}</p>
+                <div className="flex gap-2 justify-center">
+                  <button onClick={startVoice} style={{ background: COLORS.primary, color: 'white', borderRadius: '8px', padding: '9px 14px', fontSize: '13px', fontWeight: 600 }}>Tentar outra vez</button>
+                  <button onClick={resetCaptureFlow} style={{ background: COLORS.paperDark, color: COLORS.ink, borderRadius: '8px', padding: '9px 14px', fontSize: '13px', fontWeight: 600 }}>Cancelar</button>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {activeCapture === 'photo' && (isProcessing || aiError) && !pendingEntry && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(32,41,31,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
+          <div style={{ background: 'white', borderRadius: '18px', padding: '28px', maxWidth: '320px', textAlign: 'center' }}>
+            {isProcessing ? (
+              <>
+                <Loader2 size={32} className="animate-spin" color={COLORS.primary} style={{ margin: '0 auto 12px' }} />
+                <p style={{ fontSize: '14px', color: COLORS.inkSoft }}>A ler o recibo com IA...</p>
+              </>
+            ) : (
+              <>
+                <AlertCircle size={28} color={COLORS.coral} style={{ margin: '0 auto 10px' }} />
+                <p style={{ fontSize: '13.5px', marginBottom: '14px' }}>{aiError}</p>
+                <div className="flex gap-2 justify-center">
+                  <button onClick={openPhotoCapture} style={{ background: COLORS.primary, color: 'white', borderRadius: '8px', padding: '9px 14px', fontSize: '13px', fontWeight: 600 }}>Tirar outra foto</button>
+                  <button onClick={resetCaptureFlow} style={{ background: COLORS.paperDark, color: COLORS.ink, borderRadius: '8px', padding: '9px 14px', fontSize: '13px', fontWeight: 600 }}>Cancelar</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {pendingEntry && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(32,41,31,0.45)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }} onClick={resetCaptureFlow}>
+          <div style={{ background: 'white', borderRadius: '18px 18px 0 0', width: '100%', maxWidth: '540px', margin: '0 auto', padding: '20px', maxHeight: '85vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-1.5" style={{ color: COLORS.primary }}>
+                <Sparkles size={17} /><p className="fraunces" style={{ fontSize: '17px', fontWeight: 600 }}>Confirma os dados</p>
+              </div>
+              <button onClick={resetCaptureFlow}><X size={18} color={COLORS.inkSoft} /></button>
+            </div>
+
+            {pendingEntry.learned && (
+              <p style={{ fontSize: '11.5px', color: COLORS.sage, marginBottom: '10px' }}>🧠 Categoria aplicada automaticamente com base em hábitos anteriores</p>
+            )}
+
+            <div className="flex flex-col gap-3">
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Valor (€)</label>
+                <input type="text" inputMode="decimal" value={pendingEntry.amount} onChange={e => setPendingEntry(p => ({ ...p, amount: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '16px', width: '100%', marginTop: '4px' }} />
+              </div>
+
+              {pendingEntry.type === 'expense' ? (
+                <>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Categoria</label>
+                    <select value={pendingEntry.categoryId} onChange={e => setPendingEntry(p => ({ ...p, categoryId: e.target.value, subcategoryId: '' }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }}>
+                      {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Subcategoria</label>
+                    <select value={pendingEntry.subcategoryId || ''} onChange={e => setPendingEntry(p => ({ ...p, subcategoryId: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }}>
+                      <option value="">Sem subcategoria</option>
+                      {(findCategory(categories, pendingEntry.categoryId)?.subcategories || []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </select>
+                  </div>
+                  {pendingEntry.establishment != null && (
+                    <div>
+                      <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Estabelecimento</label>
+                      <input type="text" value={pendingEntry.establishment || ''} onChange={e => setPendingEntry(p => ({ ...p, establishment: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div>
+                  <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Categoria de ganho</label>
+                  <select value={pendingEntry.incomeCategory} onChange={e => setPendingEntry(p => ({ ...p, incomeCategory: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }}>
+                    {incomeCategories.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Data</label>
+                <input type="date" value={pendingEntry.date} onChange={e => setPendingEntry(p => ({ ...p, date: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+              </div>
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 600, color: COLORS.inkSoft }}>Descrição</label>
+                <input type="text" value={pendingEntry.note || ''} onChange={e => setPendingEntry(p => ({ ...p, note: e.target.value }))} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '10px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+              </div>
+              <button onClick={confirmPendingEntry} style={{ background: pendingEntry.type === 'expense' ? COLORS.coral : COLORS.primary, color: 'white', borderRadius: '10px', padding: '12px', fontSize: '14px', fontWeight: 600, marginTop: '4px' }}>Confirmar e guardar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSettings && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(32,41,31,0.45)', display: 'flex', alignItems: 'flex-end', zIndex: 50 }} onClick={() => setShowSettings(false)}>
+          <div style={{ background: 'white', borderRadius: '18px 18px 0 0', width: '100%', maxWidth: '540px', margin: '0 auto', padding: '20px', maxHeight: '85vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <p className="fraunces" style={{ fontSize: '18px', fontWeight: 600 }}>Definições</p>
+              <button onClick={() => setShowSettings(false)}><X size={18} color={COLORS.inkSoft} /></button>
+            </div>
+            <div className="flex flex-col gap-4">
+              <div style={{ background: hexToRgba(COLORS.sage, 0.1), border: `1px solid ${COLORS.sage}`, borderRadius: '10px' }} className="p-3 flex items-center gap-2">
+                <WifiOff size={15} color={COLORS.primary} />
+                <p style={{ fontSize: '12px', color: COLORS.primary, lineHeight: 1.4 }}>Os teus movimentos ficam sempre só neste dispositivo. A internet é usada apenas para interpretar voz ou fotografias, quando as usas.</p>
+              </div>
+              <div>
+                <label style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft }}>Limite de gastos mensal</label>
+                <input type="number" value={settings.monthlyBudget} onChange={e => setSettings(s => ({ ...s, monthlyBudget: parseFloat(e.target.value) || 0 }))} onBlur={() => saveSettingsField(settings)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+                <p style={{ fontSize: '11.5px', color: COLORS.inkSoft, marginTop: '6px' }}>Isto dá um ritmo diário de {currency(dailyTarget)}.</p>
+              </div>
+              <div>
+                <label style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft }}>Rendimento mensal esperado</label>
+                <input type="number" value={settings.monthlyIncome} onChange={e => setSettings(s => ({ ...s, monthlyIncome: parseFloat(e.target.value) || 0 }))} onBlur={() => saveSettingsField(settings)} style={{ border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '9px 12px', fontSize: '14px', width: '100%', marginTop: '4px' }} />
+              </div>
+              <div style={{ borderTop: `1px solid ${COLORS.border}`, paddingTop: '14px' }}>
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Cópia de segurança</p>
+                <p style={{ fontSize: '12.5px', color: COLORS.inkSoft, lineHeight: 1.5, marginBottom: '10px' }}>
+                  Os teus dados vivem só neste dispositivo, por isso não passam sozinhos para um telemóvel novo. Exporta um ficheiro de vez em quando e guarda-o nalgum lado (email, Drive, etc.); depois é só importá-lo no telemóvel novo.
+                </p>
+                <div className="flex gap-2">
+                  <button onClick={exportBackup} style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.primary, border: `1px solid ${COLORS.primary}`, borderRadius: '8px', padding: '7px 12px' }}>Exportar dados</button>
+                  <button onClick={() => backupFileInputRef.current && backupFileInputRef.current.click()} style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, border: `1px solid ${COLORS.border}`, borderRadius: '8px', padding: '7px 12px' }}>Importar dados</button>
+                  <input ref={backupFileInputRef} type="file" accept="application/json" style={{ display: 'none' }} onChange={e => { const f = e.target.files && e.target.files[0]; importBackupFile(f); e.target.value = ''; }} />
+                </div>
+                {backupMessage && (
+                  <p style={{ fontSize: '12px', marginTop: '8px', color: backupMessage.type === 'error' ? COLORS.coral : COLORS.sage }}>{backupMessage.text}</p>
+                )}
+              </div>
+
+              <div style={{ borderTop: `1px solid ${COLORS.border}`, paddingTop: '14px' }}>
+                <p style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.inkSoft, textTransform: 'uppercase', letterSpacing: '0.02em' }} className="mb-2">Estabelecimentos memorizados</p>
+                <p style={{ fontSize: '12.5px', color: COLORS.inkSoft, lineHeight: 1.5, marginBottom: '10px' }}>
+                  A app conhece atualmente <strong>{Object.keys(merchantMemory).length}</strong> estabelecimento(s) para sugestão automática de categoria.
+                </p>
+                {Object.keys(merchantMemory).length > 0 && (
+                  <button onClick={forgetMerchants} style={{ fontSize: '12.5px', fontWeight: 600, color: COLORS.coral, border: `1px solid ${COLORS.coral}`, borderRadius: '8px', padding: '7px 12px' }}>Esquecer estabelecimentos</button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
